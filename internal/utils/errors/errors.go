@@ -3,9 +3,9 @@ package error
 import "errors"
 
 var (
-	InvalidAntCount = errors.New("invalid data format, invalid number of Ants")
-	MissingAntCount = errors.New("invalid data format, missing number of Ants")
-	StartRoomUnknown = errors.New("ERROR: invalid data format, no start room found")
+	InvalidAntCount = errors.New("ERROR:invalid data format, invalid number of Ants")
+	MissingAntCount = errors.New("ERROR:invalid data format, missing number of Ants")
+	StartRoomUnknown = errors.New(" invalid data format, no start room found")
 	StartRoomDuplicate = errors.New("ERROR: invalid data format, more than one start room found")
 	EndRoomUnknown = errors.New("ERROR: invalid data format, no end room found")
 	EndRoomDuplicate = errors.New("ERROR: invalid data format, more that one end room found")
