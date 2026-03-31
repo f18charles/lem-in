@@ -1,7 +1,7 @@
 package nest
 
 type Nest struct {
-	Rooms     []Room
+	Rooms     []*Room
 	Tunnels   Tunnels
 	Ants      int
 	StartRoom *Room
@@ -10,21 +10,27 @@ type Nest struct {
 
 type Room struct {
 	Name string
-	X    int
-	Y    int
+	X, Y int
 }
 
-type Tunnels map[string][]Room
+type Tunnels map[string][]*Room
 
-func NewNest(rooms []Room, tunnels Tunnels, ants int, start_room, end_room *Room) *Nest {
-	return &Nest{rooms, tunnels, ants, start_room, end_room}
-}
- 
-func AddRoom(name string, x, y int) *Room {
-	return &Room{name, x, y}
+func NewNest(ants int, start_room, end_room *Room) *Nest {
+	return &Nest{
+		Rooms:     []*Room{},
+		Tunnels:   make(map[string][]*Room),
+		Ants:      ants,
+		StartRoom: start_room,
+		EndRoom:   end_room,
+	}
 }
 
-func AddTunnel(id string, rooms []Room, t Tunnels) map[string][]Room {
-	t[id] = rooms
-	return t
+func (n *Nest) AddRoom(name string, x, y int) *Room {
+	room := &Room{Name: name, X: x, Y: y}
+	n.Rooms = append(n.Rooms, room)
+	return room
+}
+
+func (n *Nest) AddTunnel(from string, to *Room) {
+	n.Tunnels[from] = append(n.Tunnels[from], to)
 }
