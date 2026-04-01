@@ -2,7 +2,7 @@ package nest
 
 type Nest struct {
 	Rooms     []*Room
-	Tunnels   Tunnels
+	Tunnels   map[string][]*Room
 	Ants      int
 	StartRoom *Room
 	EndRoom   *Room
@@ -13,7 +13,7 @@ type Room struct {
 	X, Y int
 }
 
-type Tunnels map[string][]*Room
+type Tunnel map[string][]*Room
 
 func NewNest(ants int, start_room, end_room *Room) *Nest {
 	return &Nest{
@@ -34,3 +34,5 @@ func (n *Nest) AddRoom(name string, x, y int) *Room {
 func (n *Nest) AddTunnel(from string, to *Room) {
 	n.Tunnels[from] = append(n.Tunnels[from], to)
 }
+
+
