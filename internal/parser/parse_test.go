@@ -429,8 +429,8 @@ A-C
 B-D
 C-E
 D-E
-E-end
 C-end
+E-end
 `
         tmpFile, err := testutils.CreateTempFile(content)
         if err != nil {
@@ -442,10 +442,15 @@ C-end
         if err != nil {
             return nil, err
         }
+
+        total_connections := 0
+        for _, connection := range nest.Tunnels {
+            total_connections += len(connection)
+        }
         
-        return fmt.Sprintf("Ants=%d,Rooms=%d,Tunnels=%d", 
-            nest.Ants, len(nest.Rooms), len(nest.Tunnels)), nil
-    }, "Ants=10,Rooms=7,Tunnels=9")
+        return fmt.Sprintf("Ants=%d,Rooms=%d,Connections=%d", 
+            nest.Ants, len(nest.Rooms), total_connections), nil
+    }, "Ants=10,Rooms=7,Connections=16")
     allResults = append(allResults, result20)
     
     // Print final summary
