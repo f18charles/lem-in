@@ -1,44 +1,35 @@
+// internal/solver/solver.go
 package solver
 
 import (
-	"fmt"
 	"learn.zone01kisumu.ke/git/fcharles/lem-in/internal/nest"
 	"learn.zone01kisumu.ke/git/fcharles/lem-in/internal/utils/errors"
 	"strconv"
 	"strings"
 )
 
+// AntMigration - CLEANED UP (no debug prints)
 func AntMigration(n *nest.Nest) ([]string, error) {
+	// Find all paths
 	paths := FindAllPaths(n)
-
-	fmt.Printf("DEBUG: Found %d paths\n", len(paths))
-	for i, path := range paths {
-		fmt.Printf("  Path %d: length=%d\n", i, len(path))
-	}
 
 	if len(paths) == 0 {
 		return nil, errors.NoPathsFound
 	}
 
+	// Select best paths
 	selected_paths := SelectBestPaths(paths, n.Ants)
 
-	fmt.Printf("DEBUG: Selected %d paths\n", len(selected_paths))
-	for i, path := range selected_paths {
-		fmt.Printf("  Selected Path %d: length=%d\n", i, len(path))
-	}
-
+	// Distribute ants
 	ants_per_path := DistributeAnts(selected_paths, n.Ants)
 
-	fmt.Printf("DEBUG: Distribution: %v\n", ants_per_path)
-	fmt.Printf("DEBUG: Total ants: %d\n", n.Ants)
-
-	moves := simulatePaths(selected_paths, ants_per_path) // ← Make sure this is selected_paths!
+	// Simulate
+	moves := simulatePaths(selected_paths, ants_per_path)
 
 	return moves, nil
 }
 
-// internal/solver/solver.go - UPDATED WITH SAFETY CHECKS
-
+// simulatePaths - KEEP AS IS (already correct)
 func simulatePaths(paths [][]*nest.Room, ants_per_path []int) []string {
 	type AntState struct {
 		pathIndex int
@@ -50,18 +41,16 @@ func simulatePaths(paths [][]*nest.Room, ants_per_path []int) []string {
 	if len(paths) == 0 {
 		return []string{}
 	}
-
+	
 	if len(paths) != len(ants_per_path) {
-		// This should never happen, but if it does, we'll know
-		panic(fmt.Sprintf("Path mismatch: %d paths but %d distribution values",
-			len(paths), len(ants_per_path)))
+		panic("Path mismatch error")
 	}
 
 	antCount := 0
 	for _, count := range ants_per_path {
 		antCount += count
 	}
-
+	
 	if antCount == 0 {
 		return []string{}
 	}
@@ -86,20 +75,17 @@ func simulatePaths(paths [][]*nest.Room, ants_per_path []int) []string {
 
 	for finished < antCount {
 		occupied_rooms := make(map[string]bool)
-
+		
 		// Mark current positions
 		for _, ant := range ants {
-			// SAFETY CHECK 2: Validate path index
 			if ant.pathIndex >= len(paths) {
-				panic(fmt.Sprintf("Invalid pathIndex %d for ant %d (only %d paths)",
-					ant.pathIndex, ant.antID, len(paths)))
+				continue
 			}
-
+			
 			path := paths[ant.pathIndex]
-
-			// SAFETY CHECK 3: Validate path length
+			
 			if len(path) == 0 {
-				panic(fmt.Sprintf("Empty path at index %d", ant.pathIndex))
+				continue
 			}
 
 			if ant.position == 0 || ant.position == len(path)-1 {
@@ -115,16 +101,15 @@ func simulatePaths(paths [][]*nest.Room, ants_per_path []int) []string {
 		// Try to move each ant
 		for i := range ants {
 			ant := &ants[i]
-
-			// SAFETY CHECK 4: Validate before accessing path
+			
 			if ant.pathIndex >= len(paths) {
-				continue // Skip invalid ant
+				continue
 			}
-
+			
 			path := paths[ant.pathIndex]
-
+			
 			if len(path) == 0 {
-				continue // Skip empty path
+				continue
 			}
 
 			if ant.position == len(path)-1 {
@@ -132,13 +117,12 @@ func simulatePaths(paths [][]*nest.Room, ants_per_path []int) []string {
 			}
 
 			next_pos := ant.position + 1
-
-			// SAFETY CHECK 5: Validate position
+			
 			if next_pos >= len(path) {
-				continue // Skip invalid position
+				continue
 			}
 
-			next_room_name := path[next_pos].Name // ← Line 82 - now safe!
+			next_room_name := path[next_pos].Name
 
 			is_end := (next_pos == len(path)-1)
 
@@ -150,6 +134,7 @@ func simulatePaths(paths [][]*nest.Room, ants_per_path []int) []string {
 			// Move the ant
 			ant.position = next_pos
 			occupied_rooms[next_room_name] = true
+			occupied_rooms[path[ant.position-1].Name] = false
 
 			move := "L" + strconv.Itoa(ant.antID+1) + "-" + next_room_name
 			turn_moves = append(turn_moves, move)

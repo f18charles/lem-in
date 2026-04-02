@@ -15,9 +15,9 @@ func FindAllPaths(n *nest.Nest) [][]*nest.Room {
 	paths := [][]*nest.Room{}
 	usedEdges := make(map[Edge]bool)
 
-	const MAX_PATHS = 6 // Limit to prevent slowness
+	// const MAX_PATHS = 500 // Limit to prevent slowness
 
-	for len(paths) < MAX_PATHS {
+	for {
 		path := findPath(n.StartRoom, n.EndRoom, n.Tunnels, usedEdges)
 
 		if path == nil {
