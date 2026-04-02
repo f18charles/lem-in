@@ -34,5 +34,3 @@ func (n *Nest) AddRoom(name string, x, y int) *Room {
 func (n *Nest) AddTunnel(from string, to *Room) {
 	n.Tunnels[from] = append(n.Tunnels[from], to)
 }
-
-
