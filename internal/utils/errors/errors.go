@@ -3,8 +3,8 @@ package errors
 import "errors"
 
 var (
-	InvalidAntCount      = errors.New("ERROR:invalid data format, invalid number of Ants")
-	StartRoomUnknown     = errors.New(" invalid data format, no start room found")
+	InvalidAntCount      = errors.New("ERROR: invalid data format, invalid number of Ants")
+	StartRoomUnknown     = errors.New("ERROR: invalid data format, no start room found")
 	StartRoomDuplicate   = errors.New("ERROR: invalid data format, more than one start room found")
 	EndRoomUnknown       = errors.New("ERROR: invalid data format, no end room found")
 	EndRoomDuplicate     = errors.New("ERROR: invalid data format, more that one end room found")
@@ -20,4 +20,5 @@ var (
 	InvalidTunnel        = errors.New("ERROR: invalid data format, Invalid tunnel format")
 	NoValidPathFound     = errors.New("ERROR: invalid data format, no valid paths to the end were found")
 	ParseFile            = errors.New("ERROR: invalid data format, file does not exist or can't be opened")
+	NoPathsFound         = errors.New("ERROR: invalid data format, No valid paths found")
 )

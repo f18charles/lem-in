@@ -5,7 +5,7 @@ import (
 	"os"
 )
 
-func PrintFile(filename string) {
+func printFile(filename string) {
 	data, err := os.ReadFile(filename)
 	if err != nil {
 		return
@@ -13,4 +13,14 @@ func PrintFile(filename string) {
 	fmt.Println(string(data))
 }
 
-func PrintOutput() {}
+func printOutput(moves []string) {
+	for _, m := range moves {
+		fmt.Println(m)
+	}
+}
+
+func PrintSimulation(filename string, moves []string) {
+	printFile(filename)
+	fmt.Println()
+	printOutput(moves)
+}
