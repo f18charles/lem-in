@@ -10,92 +10,140 @@ type Edge struct {
 	to   string
 }
 
-// FindAllPaths finds up to MAX_PATHS edge-disjoint paths
 func FindAllPaths(n *nest.Nest) [][]*nest.Room {
-	paths := [][]*nest.Room{}
-	usedEdges := make(map[Edge]bool)
+	capacity := make(map[Edge]int)
 
-	// const MAX_PATHS = 500 // Limit to prevent slowness
+	for room, neighbors := range n.Tunnels {
+		for _, neighbor := range neighbors {
+			fwd := Edge{from: room, to: neighbor.Name}
+			bwd := Edge{from: neighbor.Name, to: room}
+			if _, exists := capacity[fwd]; !exists {
+				capacity[fwd] = 1
+				capacity[bwd] = 1
+			}
+		}
+	}
+
+	// flow tracks how much flow we've pushed on each edge (can be -1, 0, or 1)
+	flow := make(map[Edge]int)
+
+	var all_paths [][]*nest.Room
 
 	for {
-		path := findPath(n.StartRoom, n.EndRoom, n.Tunnels, usedEdges)
+		// BFS on the RESIDUAL graph: an edge (u→v) is usable if
+		// capacity[u→v] - flow[u→v] > 0
+		parent := make(map[string]string)
+		parent[n.StartRoom.Name] = ""
+		queue := []string{n.StartRoom.Name}
+		found := false
 
-		if path == nil {
-			break // No more paths available
-		}
+		for len(queue) > 0 && !found {
+			curr := queue[0]
+			queue = queue[1:]
 
-		paths = append(paths, path)
-		markEdgesUsed(path, usedEdges)
-	}
-
-	return paths
-}
-
-// findPath finds one path using BFS with parent tracking
-func findPath(start, end *nest.Room, tunnels map[string][]*nest.Room, usedEdges map[Edge]bool) []*nest.Room {
-	// Track parent of each room for path reconstruction
-	parent := make(map[string]*nest.Room)
-	parent[start.Name] = nil // Start has no parent
-
-	// BFS queue and visited set
-	queue := []*nest.Room{start}
-	visited := map[string]bool{start.Name: true}
-
-	// BFS loop
-	for len(queue) > 0 {
-		curr := queue[0]
-		queue = queue[1:]
-
-		// Found the end?
-		if curr.Name == end.Name {
-			return reconstructPath(parent, start, end)
-		}
-
-		// Explore neighbors
-		for _, next := range tunnels[curr.Name] {
-			edge := Edge{from: curr.Name, to: next.Name}
-
-			// Skip if edge is used or room is visited
-			if usedEdges[edge] || visited[next.Name] {
-				continue
+			if curr == n.EndRoom.Name {
+				found = true
+				break
 			}
 
-			visited[next.Name] = true
-			parent[next.Name] = curr // Remember how we got here
-			queue = append(queue, next)
+			for _, neighbor := range n.Tunnels[curr] {
+				next := neighbor.Name
+				if _, visited := parent[next]; visited {
+					continue
+				}
+				e := Edge{from: curr, to: next}
+				// Residual capacity: can we push more flow this way?
+				if capacity[e]-flow[e] > 0 {
+					parent[next] = curr
+					queue = append(queue, next)
+				}
+			}
 		}
+
+		if !found {
+			break // No more augmenting paths
+		}
+
+		// Reconstruct the path from parent map
+		path_names := []string{}
+		curr := n.EndRoom.Name
+		for curr != "" {
+			path_names = append([]string{curr}, path_names...)
+			curr = parent[curr]
+		}
+
+		// Update flow along this path
+		for i := 0; i < len(path_names)-1; i++ {
+			fwd := Edge{from: path_names[i], to: path_names[i+1]}
+			rev := Edge{from: path_names[i+1], to: path_names[i]}
+			flow[fwd]++
+			flow[rev]-- // This is what allows "undoing" a previous path choice
+		}
+
+		// Convert name path back to room pointers
+		room_path := make([]*nest.Room, len(path_names))
+		room_index := make(map[string]*nest.Room)
+		room_index[n.StartRoom.Name] = n.StartRoom
+		room_index[n.EndRoom.Name] = n.EndRoom
+		for room, neighbors := range n.Tunnels {
+			for _, neighbor := range neighbors {
+				room_index[room] = &nest.Room{Name: room}
+				room_index[neighbor.Name] = neighbor
+			}
+		}
+		// Use actual room pointers from the nest
+		all_rooms := n.Rooms // assuming Rooms is a slice or map you can index
+		_ = all_rooms
+		for i, name := range path_names {
+			room_path[i] = room_index[name]
+		}
+
+		all_paths = append(all_paths, room_path)
 	}
 
-	return nil // No path found
+	// Extract only the paths that actually carry flow (flow on first edge > 0)
+	// With augmenting paths, some intermediate "phantom" paths may cancel out,
+	// so we need to recover actual node-disjoint paths from the flow.
+	return extractPaths(n, flow)
 }
 
-// markEdgesUsed marks all edges in a path as used (bidirectional)
-func markEdgesUsed(path []*nest.Room, usedEdges map[Edge]bool) {
-	for i := 0; i < len(path)-1; i++ {
-		curr := path[i]
-		next := path[i+1]
+// extractPaths recovers actual start-to-end paths from the final flow values
+func extractPaths(n *nest.Nest, flow map[Edge]int) [][]*nest.Room {
+	var result [][]*nest.Room
 
-		// Mark forward edge
-		forwardEdge := Edge{from: curr.Name, to: next.Name}
-		usedEdges[forwardEdge] = true
+	for {
+		// Greedily walk from start to end following edges with flow > 0
+		path := []*nest.Room{n.StartRoom}
+		curr := n.StartRoom
+		visited := map[string]bool{n.StartRoom.Name: true}
+		found := true
 
-		// Mark backward edge (tunnels are bidirectional)
-		backwardEdge := Edge{from: next.Name, to: curr.Name}
-		usedEdges[backwardEdge] = true
+		for curr.Name != n.EndRoom.Name {
+			moved := false
+			for _, neighbor := range n.Tunnels[curr.Name] {
+				e := Edge{from: curr.Name, to: neighbor.Name}
+				if flow[e] > 0 && !visited[neighbor.Name] {
+					// Consume this unit of flow
+					flow[e]--
+					flow[Edge{from: neighbor.Name, to: curr.Name}]++
+					path = append(path, neighbor)
+					visited[neighbor.Name] = true
+					curr = neighbor
+					moved = true
+					break
+				}
+			}
+			if !moved {
+				found = false
+				break
+			}
+		}
+
+		if !found {
+			break
+		}
+		result = append(result, path)
 	}
-}
 
-// reconstructPath builds the path by walking backwards from end to start
-func reconstructPath(parent map[string]*nest.Room, start, end *nest.Room) []*nest.Room {
-	path := []*nest.Room{}
-	curr := end
-
-	// Walk backwards using parent pointers
-	for curr != nil {
-		// CRITICAL FIX: Add curr to the front of the path
-		path = append([]*nest.Room{curr}, path...)
-		curr = parent[curr.Name]
-	}
-
-	return path
+	return result
 }

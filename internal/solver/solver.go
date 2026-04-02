@@ -29,7 +29,6 @@ func AntMigration(n *nest.Nest) ([]string, error) {
 	return moves, nil
 }
 
-// simulatePaths - KEEP AS IS (already correct)
 func simulatePaths(paths [][]*nest.Room, ants_per_path []int) []string {
 	type AntState struct {
 		pathIndex int
@@ -37,11 +36,10 @@ func simulatePaths(paths [][]*nest.Room, ants_per_path []int) []string {
 		antID     int
 	}
 
-	// SAFETY CHECK 1: Validate inputs
 	if len(paths) == 0 {
 		return []string{}
 	}
-	
+
 	if len(paths) != len(ants_per_path) {
 		panic("Path mismatch error")
 	}
@@ -50,7 +48,7 @@ func simulatePaths(paths [][]*nest.Room, ants_per_path []int) []string {
 	for _, count := range ants_per_path {
 		antCount += count
 	}
-	
+
 	if antCount == 0 {
 		return []string{}
 	}
@@ -75,15 +73,15 @@ func simulatePaths(paths [][]*nest.Room, ants_per_path []int) []string {
 
 	for finished < antCount {
 		occupied_rooms := make(map[string]bool)
-		
+
 		// Mark current positions
 		for _, ant := range ants {
 			if ant.pathIndex >= len(paths) {
 				continue
 			}
-			
+
 			path := paths[ant.pathIndex]
-			
+
 			if len(path) == 0 {
 				continue
 			}
@@ -101,13 +99,13 @@ func simulatePaths(paths [][]*nest.Room, ants_per_path []int) []string {
 		// Try to move each ant
 		for i := range ants {
 			ant := &ants[i]
-			
+
 			if ant.pathIndex >= len(paths) {
 				continue
 			}
-			
+
 			path := paths[ant.pathIndex]
-			
+
 			if len(path) == 0 {
 				continue
 			}
@@ -117,7 +115,7 @@ func simulatePaths(paths [][]*nest.Room, ants_per_path []int) []string {
 			}
 
 			next_pos := ant.position + 1
-			
+
 			if next_pos >= len(path) {
 				continue
 			}
