@@ -12,6 +12,9 @@ func SelectBestPaths(all_paths [][]*nest.Room, ants int) [][]*nest.Room {
 	best_paths := [][]*nest.Room{all_paths[0]}
 	best_turns := estimateTurns(best_paths, ants)
 
+	consecutive_worse := 0
+	const max_worse = 3
+
 	for num_paths := 1; num_paths <= len(all_paths); num_paths++ {
 		test_paths := all_paths[:num_paths]
 		turns := estimateTurns(test_paths, ants)
@@ -19,6 +22,12 @@ func SelectBestPaths(all_paths [][]*nest.Room, ants int) [][]*nest.Room {
 		if turns < best_turns {
 			best_paths = test_paths
 			best_turns = turns
+			consecutive_worse = 0
+		} else {
+			consecutive_worse++
+			if consecutive_worse >= max_worse {
+				break
+			}
 		}
 	}
 
