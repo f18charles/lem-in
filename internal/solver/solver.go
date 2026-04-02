@@ -14,35 +14,39 @@ func AntMigration(n *nest.Nest) ([]string, error) {
 		return nil, errors.NoPathsFound
 	}
 
-	ants_per_path := DistributeAnts(paths, n.Ants)
+	selected_paths := SelectBestPaths(paths, n.Ants)
+
+	ants_per_path := DistributeAnts(selected_paths, n.Ants)
 
 	moves := simulatePaths(paths, ants_per_path)
 
 	return moves, nil
 }
 
-func simulatePaths(paths [][]*nest.Room, app []int) []string {
+func simulatePaths(paths [][]*nest.Room, ants_per_path []int) []string {
 	type AntState struct {
 		pathIndex int
 		position  int
+		antID     int
 	}
 
 	antCount := 0
-	for _, count := range app {
+	for _, count := range ants_per_path {
 		antCount += count
 	}
 
 	ants := make([]AntState, antCount)
 
 	// Assign ants to paths
-	antID := 0
-	for pathIndex, count := range app {
-		for i := 0; i < count; i++ {
-			ants[antID] = AntState{
+	antIDCurr := 0
+	for pathIndex, num_ants_on_path := range ants_per_path {
+		for i := 0; i < num_ants_on_path; i++ {
+			ants[antIDCurr] = AntState{
 				pathIndex: pathIndex,
 				position:  0,
+				antID: antIDCurr,
 			}
-			antID++
+			antIDCurr++
 		}
 	}
 
@@ -50,54 +54,57 @@ func simulatePaths(paths [][]*nest.Room, app []int) []string {
 	var allMoves []string // Collect all moves here
 
 	for finished < antCount {
-		occupied := make([]map[int]int, len(paths))
-		for i := range occupied {
-			occupied[i] = make(map[int]int)
-		}
-
+		occupied_rooms := make(map[string]bool)
 		// Mark current positions
-		for antID, ant := range ants {
-			if ant.position > 0 && ant.position < len(paths[ant.pathIndex])-1 {
-				occupied[ant.pathIndex][ant.position] = antID
+		for _, ant := range ants {
+			path := paths[ant.pathIndex]
+		
+			if ant.position == 0 || ant.position == len(path)-1 {
+				continue
 			}
+
+			room_name := path[ant.position].Name
+			occupied_rooms[room_name] = true
 		}
 
-		turnMoves := []string{} // Moves for this turn
+		turn_moves := []string{} // Moves for this turn
 
 		// Try to move each ant
-		for antID := range ants {
-			ant := &ants[antID]
+		for i := range ants {
+			ant := &ants[i]
 			path := paths[ant.pathIndex]
 
 			if ant.position == len(path)-1 {
 				continue
 			}
 
-			nextPos := ant.position + 1
+			next_pos := ant.position + 1
+			next_room_name := path[next_pos].Name
+
+			is_end := (next_pos == len(path)-1)
 
 			// Check if blocked
-			if nextPos < len(path)-1 {
-				if _, isOccupied := occupied[ant.pathIndex][nextPos]; isOccupied {
-					continue
-				}
+			if !is_end && occupied_rooms[next_room_name] {
+				continue
 			}
 
 			// Move the ant
-			ant.position = nextPos
-			occupied[ant.pathIndex][nextPos] = antID
+			ant.position = next_pos
 
-			roomName := path[nextPos].Name
-			move := "L" + strconv.Itoa(antID+1) + "-" + roomName
-			turnMoves = append(turnMoves, move)
+			occupied_rooms[next_room_name] = true
 
-			if nextPos == len(path)-1 {
+			move := "L" + strconv.Itoa(ant.antID+1) + "-" + next_room_name
+			turn_moves = append(turn_moves, move)
+
+			if next_pos == len(path)-1 {
 				finished++
 			}
 		}
 
 		// Add this turn's moves as a single line
-		if len(turnMoves) > 0 {
-			allMoves = append(allMoves, strings.Join(turnMoves, " "))
+		if len(turn_moves) > 0 {
+			turns_output := strings.Join(turn_moves, " ")
+			allMoves = append(allMoves, turns_output)
 		}
 	}
 
