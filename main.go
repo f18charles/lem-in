@@ -13,6 +13,7 @@ func main() {
 	n, err := parser.ParseInput(filename)
 	if err != nil {
 		fmt.Println(err)
+		return
 	}
 	migrated, err := solver.AntMigration(n)
 	if err != nil {

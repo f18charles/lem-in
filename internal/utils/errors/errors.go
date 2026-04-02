@@ -21,4 +21,5 @@ var (
 	NoValidPathFound     = errors.New("ERROR: invalid data format, no valid paths to the end were found")
 	ParseFile            = errors.New("ERROR: invalid data format, file does not exist or can't be opened")
 	NoPathsFound         = errors.New("ERROR: invalid data format, No valid paths found")
+	FileEmpty         = errors.New("ERROR: invalid data format, File empty")
 )

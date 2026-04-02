@@ -15,6 +15,9 @@ func ParseInput(filename string) (*nest.Nest, error) {
 		return nil, errors.ParseFile
 	}
 
+	if len(data) == 0 {
+		return nil, errors.FileEmpty
+	}
 	lines := strings.Split(string(data), "\n")
 
 	ants, err := strconv.Atoi(strings.TrimSpace(lines[0]))

@@ -12,7 +12,7 @@ func SelectBestPaths(all_paths [][]*nest.Room, ants int) [][]*nest.Room {
 	best_paths := [][]*nest.Room{all_paths[0]}
 	best_turns := estimateTurns(best_paths, ants)
 
-	for num_paths := 0; num_paths <= len(all_paths); num_paths++ {
+	for num_paths := 1; num_paths <= len(all_paths); num_paths++ {
 		test_paths := all_paths[:num_paths]
 		turns := estimateTurns(test_paths, ants)
 

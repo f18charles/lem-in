@@ -1,0 +1,2056 @@
+=== ./internal/utils/errors/errors.go ===
+package errors
+
+import "errors"
+
+var (
+	InvalidAntCount      = errors.New("ERROR: invalid data format, invalid number of Ants")
+	StartRoomUnknown     = errors.New("ERROR: invalid data format, no start room found")
+	StartRoomDuplicate   = errors.New("ERROR: invalid data format, more than one start room found")
+	EndRoomUnknown       = errors.New("ERROR: invalid data format, no end room found")
+	EndRoomDuplicate     = errors.New("ERROR: invalid data format, more that one end room found")
+	DuplicateCoordinates = errors.New("ERROR: invalid data format, duplicate coordinates found")
+	WrongCoordinates     = errors.New("ERROR: invalid data format, coordinates are not integers")
+	MissingCoordinates   = errors.New("ERROR: invalid data format, coordinates not found")
+	CycleRoomLink        = errors.New("ERROR: invalid data format, room linked to itself")
+	WrongRoomName        = errors.New("ERROR: invalid data format, room name begins with either L or #")
+	InvalidRoom          = errors.New("ERROR: invalid data format, room doesn't have 3 parts")
+	DuplicateRoomName    = errors.New("ERROR: invalid data format, duplicate room names found")
+	TunnelDoesNotExist   = errors.New("ERROR: invalid data format, tunnel does not exist")
+	DuplicateTunnel      = errors.New("ERROR: invalid data format, duplicate tunnels found")
+	InvalidTunnel        = errors.New("ERROR: invalid data format, Invalid tunnel format")
+	NoValidPathFound     = errors.New("ERROR: invalid data format, no valid paths to the end were found")
+	ParseFile            = errors.New("ERROR: invalid data format, file does not exist or can't be opened")
+	NoPathsFound         = errors.New("ERROR: invalid data format, No valid paths found")
+)
+=== ./internal/testutils/test_helpers.go ===
+package testutils
+
+import (
+	"fmt"
+	"learn.zone01kisumu.ke/git/fcharles/lem-in/internal/nest"
+	"os"
+	"strings"
+)
+
+// TestResult holds the result of a single test
+type TestResult struct {
+	Name     string
+	Passed   bool
+	Output   string
+	Expected string
+	Actual   string
+	Error    error
+}
+
+// RunTest runs a single test and prints formatted output
+func RunTest(name string, testFunc func() (interface{}, error), expected interface{}) TestResult {
+	result := TestResult{Name: name}
+
+	actual, err := testFunc()
+	result.Error = err
+
+	if err != nil {
+		result.Output = fmt.Sprintf("❌ FAILED: %s\n   Error: %v", name, err)
+		result.Passed = false
+	} else {
+		actualStr := fmt.Sprintf("%v", actual)
+		expectedStr := fmt.Sprintf("%v", expected)
+		result.Actual = actualStr
+		result.Expected = expectedStr
+
+		if actualStr == expectedStr {
+			result.Output = fmt.Sprintf("✅ PASSED: %s", name)
+			result.Passed = true
+		} else {
+			result.Output = fmt.Sprintf("❌ FAILED: %s\n   Expected: %s\n   Got: %s",
+				name, expectedStr, actualStr)
+			result.Passed = false
+		}
+	}
+
+	fmt.Println(result.Output)
+	return result
+}
+
+// RunTestWithCustomCheck runs a test with custom validation function
+func RunTestWithCustomCheck(name string, testFunc func() (interface{}, error), check func(interface{}) bool, description string) TestResult {
+	result := TestResult{Name: name}
+
+	actual, err := testFunc()
+	result.Error = err
+
+	if err != nil {
+		result.Output = fmt.Sprintf("❌ FAILED: %s\n   Error: %v", name, err)
+		result.Passed = false
+	} else {
+		if check(actual) {
+			result.Output = fmt.Sprintf("✅ PASSED: %s\n   %s", name, description)
+			result.Passed = true
+		} else {
+			result.Output = fmt.Sprintf("❌ FAILED: %s\n   %s\n   Got: %v", name, description, actual)
+			result.Passed = false
+		}
+	}
+
+	fmt.Println(result.Output)
+	return result
+}
+
+// CreateTempFile creates a temporary file with given content
+func CreateTempFile(content string) (string, error) {
+	tmpFile, err := os.CreateTemp("", "lem_in_test_*.txt")
+	if err != nil {
+		return "", err
+	}
+
+	_, err = tmpFile.WriteString(content)
+	if err != nil {
+		tmpFile.Close()
+		return "", err
+	}
+
+	tmpFile.Close()
+	return tmpFile.Name(), nil
+}
+
+// CreateSimpleNest creates a basic test nest
+func CreateSimpleNest() *nest.Nest {
+	n := nest.NewNest(3, nil, nil)
+
+	start := n.AddRoom("start", 0, 0)
+	roomA := n.AddRoom("A", 1, 0)
+	roomB := n.AddRoom("B", 2, 0)
+	end := n.AddRoom("end", 3, 0)
+
+	n.StartRoom = start
+	n.EndRoom = end
+
+	n.AddTunnel("start", roomA)
+	n.AddTunnel("A", roomB)
+	n.AddTunnel("B", end)
+
+	return n
+}
+
+// PrintTestSummary prints a summary of all test results
+func PrintTestSummary(results []TestResult) {
+	fmt.Println("\n" + strings.Repeat("=", 60))
+	fmt.Println("TEST SUMMARY")
+	fmt.Println(strings.Repeat("=", 60))
+
+	passed := 0
+	failed := 0
+
+	for _, result := range results {
+		if result.Passed {
+			passed++
+		} else {
+			failed++
+			fmt.Printf("\n%s\n", result.Output)
+		}
+	}
+
+	fmt.Printf("\nTotal: %d | ✅ Passed: %d | ❌ Failed: %d\n", len(results), passed, failed)
+
+	if failed == 0 {
+		fmt.Println("\n🎉 ALL TESTS PASSED! 🎉")
+	} else {
+		fmt.Printf("\n⚠️  %d TESTS FAILED ⚠️\n", failed)
+	}
+}
+=== ./internal/solver/solver.go ===
+package solver
+
+import (
+	"learn.zone01kisumu.ke/git/fcharles/lem-in/internal/nest"
+	"learn.zone01kisumu.ke/git/fcharles/lem-in/internal/utils/errors"
+	"strconv"
+	"strings"
+)
+
+func AntMigration(n *nest.Nest) ([]string, error) {
+	paths := FindAllPaths(n)
+
+	if len(paths) == 0 {
+		return nil, errors.NoPathsFound
+	}
+
+	selected_paths := SelectBestPaths(paths, n.Ants)
+
+	ants_per_path := DistributeAnts(selected_paths, n.Ants)
+
+	moves := simulatePaths(paths, ants_per_path)
+
+	return moves, nil
+}
+
+func simulatePaths(paths [][]*nest.Room, ants_per_path []int) []string {
+	type AntState struct {
+		pathIndex int
+		position  int
+		antID     int
+	}
+
+	antCount := 0
+	for _, count := range ants_per_path {
+		antCount += count
+	}
+
+	ants := make([]AntState, antCount)
+
+	// Assign ants to paths
+	antIDCurr := 0
+	for pathIndex, num_ants_on_path := range ants_per_path {
+		for i := 0; i < num_ants_on_path; i++ {
+			ants[antIDCurr] = AntState{
+				pathIndex: pathIndex,
+				position:  0,
+				antID: antIDCurr,
+			}
+			antIDCurr++
+		}
+	}
+
+	finished := 0
+	var allMoves []string // Collect all moves here
+
+	for finished < antCount {
+		occupied_rooms := make(map[string]bool)
+		// Mark current positions
+		for _, ant := range ants {
+			path := paths[ant.pathIndex]
+		
+			if ant.position == 0 || ant.position == len(path)-1 {
+				continue
+			}
+
+			room_name := path[ant.position].Name
+			occupied_rooms[room_name] = true
+		}
+
+		turn_moves := []string{} // Moves for this turn
+
+		// Try to move each ant
+		for i := range ants {
+			ant := &ants[i]
+			path := paths[ant.pathIndex]
+
+			if ant.position == len(path)-1 {
+				continue
+			}
+
+			next_pos := ant.position + 1
+			next_room_name := path[next_pos].Name
+
+			is_end := (next_pos == len(path)-1)
+
+			// Check if blocked
+			if !is_end && occupied_rooms[next_room_name] {
+				continue
+			}
+
+			// Move the ant
+			ant.position = next_pos
+
+			occupied_rooms[next_room_name] = true
+
+			move := "L" + strconv.Itoa(ant.antID+1) + "-" + next_room_name
+			turn_moves = append(turn_moves, move)
+
+			if next_pos == len(path)-1 {
+				finished++
+			}
+		}
+
+		// Add this turn's moves as a single line
+		if len(turn_moves) > 0 {
+			turns_output := strings.Join(turn_moves, " ")
+			allMoves = append(allMoves, turns_output)
+		}
+	}
+
+	return allMoves
+}
+=== ./internal/solver/optimize_paths.go ===
+package solver
+
+import (
+	"learn.zone01kisumu.ke/git/fcharles/lem-in/internal/nest"
+)
+
+func SelectBestPaths(all_paths [][]*nest.Room, ants int) [][]*nest.Room {
+	if len(all_paths) == 0 {
+		return [][]*nest.Room{}
+	}
+
+	best_paths := [][]*nest.Room{all_paths[0]}
+	best_turns := estimateTurns(best_paths, ants)
+
+	for num_paths := 0; num_paths <= len(all_paths); num_paths++ {
+		test_paths := all_paths[:num_paths]
+		turns := estimateTurns(test_paths, ants)
+
+		if turns < best_turns {
+			best_paths = test_paths
+			best_turns = turns
+		}
+	}
+
+	return best_paths
+}
+
+func estimateTurns(paths [][]*nest.Room, ants int) int {
+	if len(paths) == 0 {
+		return 999999
+	}
+
+	ants_per_path := DistributeAnts(paths, ants)
+
+	max_finish_time := 0
+
+	for i, path := range paths {
+		path_length := len(path) - 1
+
+		ants_in_path := ants_per_path[i]
+
+		if ants_in_path == 0 {
+			continue
+		}
+
+		finish_time := path_length + ants_in_path - 1
+
+		if finish_time > max_finish_time {
+			max_finish_time = finish_time
+		}
+	}
+
+	return max_finish_time
+}=== ./internal/solver/find_paths.go ===
+package solver
+
+import (
+	"learn.zone01kisumu.ke/git/fcharles/lem-in/internal/nest"
+)
+
+type Edge struct {
+	from string
+	to   string
+}
+
+func FindAllPaths(n *nest.Nest) [][]*nest.Room {
+	paths := [][]*nest.Room{}
+
+	usedEdges := make(map[Edge]bool)
+
+	for {
+		path := findPath(n.StartRoom, n.EndRoom, n.Tunnels, usedEdges)
+
+		if path == nil {
+			break
+		}
+
+		paths = append(paths, path)
+
+		markEdgesUsed(path, usedEdges)
+	}
+
+	return paths
+}
+
+func findPath(start, end *nest.Room, tunnels map[string][]*nest.Room, usedEdges map[Edge]bool) []*nest.Room {
+	queue := [][]*nest.Room{{start}}
+	visited := map[string]bool{
+		start.Name: true,
+	}
+
+	for len(queue) > 0 {
+		path := queue[0]
+		queue = queue[1:]
+
+		last := path[len(path)-1]
+
+		if last.Name == end.Name {
+			return path
+		}
+
+		for _, next := range tunnels[last.Name] {
+			if !visited[next.Name] {
+				visited[next.Name] = true
+
+				newPath := append([]*nest.Room{}, path...)
+				newPath = append(newPath, next)
+
+				queue = append(queue, newPath)
+			}
+		}
+	}
+
+	return nil
+}
+
+func markEdgesUsed(path []*nest.Room, usedEdges map[Edge]bool) {
+	for i := 0; i < len(path) - 1; i++ {
+		curr := path[i]
+		next := path[i+1]
+
+		forward_edge := Edge{curr.Name,next.Name}
+		usedEdges[forward_edge] = true
+		
+		backward_edge := Edge{next.Name,curr.Name}
+		usedEdges[backward_edge] = true
+		
+	}
+}=== ./internal/solver/distribute_test.go ===
+// internal/solver/distribute_test.go
+package solver
+
+import (
+	"fmt"
+	"learn.zone01kisumu.ke/git/fcharles/lem-in/internal/nest"
+	"learn.zone01kisumu.ke/git/fcharles/lem-in/internal/testutils"
+	"strings"
+	"testing"
+)
+
+func TestDistributeAnts(t *testing.T) {
+	allResults := []testutils.TestResult{}
+
+	fmt.Println("\n" + strings.Repeat("-", 60))
+	fmt.Println("DISTRIBUTION ALGORITHM TESTS")
+	fmt.Println(strings.Repeat("-", 60))
+
+	// TEST 1: Equal length paths
+	result1 := testutils.RunTest("Two equal length paths with 10 ants", func() (interface{}, error) {
+		paths := CreateTestPaths([]int{5, 5}) // Both length 5
+		dist := DistributeAnts(paths, 10)
+		return dist, nil
+	}, []int{5, 5})
+	allResults = append(allResults, result1)
+
+	// TEST 2: Different length paths
+	result2 := testutils.RunTest("Two paths (lengths 3 and 7) with 10 ants", func() (interface{}, error) {
+		paths := CreateTestPaths([]int{3, 7})
+		dist := DistributeAnts(paths, 10)
+		return dist, nil
+	}, []int{7, 3}) // Shorter path gets more ants
+	allResults = append(allResults, result2)
+
+	// TEST 3: Three paths of varying lengths
+	result3 := testutils.RunTestWithCustomCheck(
+		"Three paths (lengths 2, 5, 9) with 15 ants",
+		func() (interface{}, error) {
+			paths := CreateTestPaths([]int{2, 5, 9})
+			dist := DistributeAnts(paths, 15)
+			return dist, nil
+		},
+		func(val interface{}) bool {
+			dist, ok := val.([]int)
+			if !ok {
+				return false
+			}
+			// Shortest path should get most ants
+			return dist[0] > dist[1] && dist[1] > dist[2]
+		},
+		"Shortest path should receive the most ants",
+	)
+	allResults = append(allResults, result3)
+
+	// TEST 4: Single path
+	result4 := testutils.RunTest("Single path with 5 ants", func() (interface{}, error) {
+		paths := CreateTestPaths([]int{3})
+		dist := DistributeAnts(paths, 5)
+		return dist, nil
+	}, []int{5})
+	allResults = append(allResults, result4)
+
+	// TEST 5: Zero ants
+	result5 := testutils.RunTest("Zero ants on two paths", func() (interface{}, error) {
+		paths := CreateTestPaths([]int{3, 4})
+		dist := DistributeAnts(paths, 0)
+		return dist, nil
+	}, []int{0, 0})
+	allResults = append(allResults, result5)
+
+	// TEST 6: Many ants on paths with big length difference
+	result6 := testutils.RunTestWithCustomCheck(
+		"100 ants on paths lengths 1 and 100",
+		func() (interface{}, error) {
+			paths := CreateTestPaths([]int{1, 100})
+			dist := DistributeAnts(paths, 100)
+			return dist, nil
+		},
+		func(val interface{}) bool {
+			dist, ok := val.([]int)
+			if !ok {
+				return false
+			}
+			// Very short path should get almost all ants
+			return dist[0] > 90
+		},
+		"Extremely short path gets vast majority of ants",
+	)
+	allResults = append(allResults, result6)
+
+	// TEST 7: Verify distribution optimality
+	result7 := testutils.RunTestWithCustomCheck(
+		"Verify optimal distribution (5 paths, 20 ants)",
+		func() (interface{}, error) {
+			paths := CreateTestPaths([]int{3, 4, 5, 6, 7})
+			dist := DistributeAnts(paths, 20)
+
+			// Calculate finish times
+			finishTimes := make([]int, len(paths))
+			for i := range paths {
+				pathLen := len(paths[i]) - 1
+				finishTimes[i] = pathLen + dist[i] - 1
+				if dist[i] == 0 {
+					finishTimes[i] = 0
+				}
+			}
+
+			// Find max finish time
+			maxFinish := 0
+			for _, ft := range finishTimes {
+				if ft > maxFinish {
+					maxFinish = ft
+				}
+			}
+
+			return maxFinish, nil
+		},
+		func(val interface{}) bool {
+			maxFinish, ok := val.(int)
+			if !ok {
+				return false
+			}
+			// Optimal distribution should balance finish times
+			return maxFinish < 12
+		},
+		"Distribution should balance finish times across paths",
+	)
+	allResults = append(allResults, result7)
+
+	testutils.PrintTestSummary(allResults)
+}
+
+// Helper: Creates test paths with specified lengths
+func CreateTestPaths(lengths []int) [][]*nest.Room {
+	paths := make([][]*nest.Room, len(lengths))
+
+	for i, length := range lengths {
+		path := make([]*nest.Room, length+1) // +1 for start room
+		for j := 0; j <= length; j++ {
+			path[j] = &nest.Room{
+				Name: fmt.Sprintf("path%d_room%d", i, j),
+				X:    j,
+				Y:    i,
+			}
+		}
+		paths[i] = path
+	}
+
+	return paths
+}
+=== ./internal/solver/distribute.go ===
+package solver
+
+import (
+	"learn.zone01kisumu.ke/git/fcharles/lem-in/internal/nest"
+)
+
+func DistributeAnts(paths [][]*nest.Room, total_ants int) []int {
+	num_paths := len(paths)
+	if num_paths == 0 {
+		return []int{}
+	}
+
+	ants_per_path := make([]int, num_paths)
+
+	path_lengths := make([]int, num_paths)
+
+	for i, path := range paths {
+		path_lengths[i] = len(path) - 1
+	}
+
+	for ant := 0; ant < total_ants; ant++ {
+		best_path := 0
+		best_cost := path_lengths[0] + ants_per_path[0]
+
+		for i := 1; i < num_paths; i++ {
+			cost := path_lengths[i] + ants_per_path[i]
+			if cost < best_cost {
+				best_cost = cost
+				best_path = i
+			}
+		}
+
+		ants_per_path[best_path]++
+	}
+
+	return ants_per_path
+}
+=== ./internal/solver/solver_test.go ===
+// internal/solver/solver_test.go
+package solver
+
+import (
+	"fmt"
+	"learn.zone01kisumu.ke/git/fcharles/lem-in/internal/nest"
+	"learn.zone01kisumu.ke/git/fcharles/lem-in/internal/testutils"
+	"learn.zone01kisumu.ke/git/fcharles/lem-in/internal/utils/errors"
+	"strings"
+	"testing"
+)
+
+func TestSolver(t *testing.T) {
+	allResults := []testutils.TestResult{}
+
+	// TEST 1: Simple straight line path
+	fmt.Println("\n" + strings.Repeat("-", 60))
+	result1 := testutils.RunTestWithCustomCheck(
+		"Simple straight line path (start->A->B->end)",
+		func() (interface{}, error) {
+			n := createStraightLineNest(3, 3) // 3 ants, 3 rooms between start and end
+			moves, err := AntMigration(n)
+			return len(moves), err
+		},
+		func(val interface{}) bool {
+			turns, ok := val.(int)
+			if !ok {
+				return false
+			}
+			// With 3 ants on a path of length 4, should take 6 turns
+			return turns == 6
+		},
+		"Expected 6 turns for 3 ants on path length 4",
+	)
+	allResults = append(allResults, result1)
+
+	// TEST 2: Two parallel paths
+	result2 := testutils.RunTestWithCustomCheck(
+		"Two parallel paths - should use both",
+		func() (interface{}, error) {
+			n := createParallelPathsNest(5)
+			moves, err := AntMigration(n)
+			if err != nil {
+				return nil, err
+			}
+			return len(moves), nil
+		},
+		func(val interface{}) bool {
+			turns, ok := val.(int)
+			if !ok {
+				return false
+			}
+			// Should be less than using single path
+			return turns < 9 // Single path would take 9 turns
+		},
+		"Using both paths should be faster than single path",
+	)
+	allResults = append(allResults, result2)
+
+	// TEST 3: No path to end
+	result3 := testutils.RunTest("No path from start to end", func() (interface{}, error) {
+		n := nest.NewNest(3, nil, nil)
+		start := n.AddRoom("start", 0, 0)
+		roomA := n.AddRoom("A", 1, 0)
+		end := n.AddRoom("end", 2, 0)
+		n.StartRoom = start
+		n.EndRoom = end
+
+		// Only connect start to A, but not A to end
+		n.AddTunnel("start", roomA)
+
+		_, err := AntMigration(n)
+		return err, nil
+	}, errors.NoPathsFound)
+	allResults = append(allResults, result3)
+
+	// TEST 4: Single ant
+	result4 := testutils.RunTestWithCustomCheck(
+		"Single ant movement",
+		func() (interface{}, error) {
+			n := createStraightLineNest(1, 2)
+			moves, err := AntMigration(n)
+			if err != nil {
+				return nil, err
+			}
+			if len(moves) == 0 {
+				return "", nil
+			}
+			return moves[0], nil
+		},
+		func(val interface{}) bool {
+			moveStr, ok := val.(string)
+			if !ok {
+				return false
+			}
+			return strings.Contains(moveStr, "L1-") && strings.Count(moveStr, " ") == 0
+		},
+		"Single ant should make one move per turn",
+	)
+	allResults = append(allResults, result4)
+
+	// TEST 5: Many ants on single path
+	result5 := testutils.RunTestWithCustomCheck(
+		"10 ants on single path of length 3",
+		func() (interface{}, error) {
+			n := createStraightLineNest(10, 2)
+			moves, err := AntMigration(n)
+			if err != nil {
+				return nil, err
+			}
+			// Formula: length + ants - 1 = 3 + 10 - 1 = 12 turns
+			return len(moves), nil
+		},
+		func(val interface{}) bool {
+			turns, ok := val.(int)
+			if !ok {
+				return false
+			}
+			expected := 12 // 3 moves per ant + 9 additional ants
+			return turns == expected
+		},
+		"Expected 12 turns for 10 ants on path length 3",
+	)
+	allResults = append(allResults, result5)
+
+	// TEST 6: Ants distribute evenly across paths
+	result6 := testutils.RunTestWithCustomCheck(
+		"Ant distribution across multiple paths",
+		func() (interface{}, error) {
+			n := createParallelPathsNest(10)
+			allPaths := FindAllPaths(n)
+			dist := DistributeAnts(allPaths, 10)
+			return dist, nil
+		},
+		func(val interface{}) bool {
+			dist, ok := val.([]int)
+			if !ok {
+				return false
+			}
+			// Should have ants on both paths
+			return dist[0] > 0 && dist[1] > 0
+		},
+		"Both paths should receive ants",
+	)
+	allResults = append(allResults, result6)
+
+	// TEST 7: Edge-disjoint path finding
+	result7 := testutils.RunTestWithCustomCheck(
+		"Find edge-disjoint paths (can share rooms)",
+		func() (interface{}, error) {
+			n := createSharedRoomNest()
+			paths := FindAllPaths(n)
+			return len(paths), nil
+		},
+		func(val interface{}) bool {
+			numPaths, ok := val.(int)
+			if !ok {
+				return false
+			}
+			// Should find at least 2 edge-disjoint paths
+			return numPaths >= 2
+		},
+		"Should find multiple edge-disjoint paths",
+	)
+	allResults = append(allResults, result7)
+
+	// TEST 8: No ants (edge case)
+	result8 := testutils.RunTest("Zero ants", func() (interface{}, error) {
+		n := nest.NewNest(0, nil, nil)
+		start := n.AddRoom("start", 0, 0)
+		end := n.AddRoom("end", 1, 1)
+		n.StartRoom = start
+		n.EndRoom = end
+		n.AddTunnel("start", end)
+
+		moves, err := AntMigration(n)
+		if err != nil {
+			return nil, err
+		}
+		return len(moves), nil
+	}, 0)
+	allResults = append(allResults, result8)
+
+	// TEST 9: Complex diamond shape
+	result9 := testutils.RunTestWithCustomCheck(
+		"Diamond shape network (start->A/B->C->end)",
+		func() (interface{}, error) {
+			n := createDiamondNest(6)
+			moves, err := AntMigration(n)
+			if err != nil {
+				return nil, err
+			}
+			return len(moves), nil
+		},
+		func(val interface{}) bool {
+			turns, ok := val.(int)
+			if !ok {
+				return false
+			}
+			// Should be optimal (< using just one path)
+			return turns < 10
+		},
+		"Diamond shape should allow parallel movement",
+	)
+	allResults = append(allResults, result9)
+
+	// TEST 10: Validate move format
+	result10 := testutils.RunTestWithCustomCheck(
+		"Move format validation (L#-roomname)",
+		func() (interface{}, error) {
+			n := createStraightLineNest(2, 1)
+			moves, err := AntMigration(n)
+			if err != nil {
+				return nil, err
+			}
+			if len(moves) == 0 {
+				return "", nil
+			}
+			return moves[0], nil
+		},
+		func(val interface{}) bool {
+			moveStr, ok := val.(string)
+			if !ok {
+				return false
+			}
+			// Check format: L1-roomname or L1-roomname L2-roomname
+			parts := strings.Split(moveStr, " ")
+			for _, part := range parts {
+				if !strings.HasPrefix(part, "L") {
+					return false
+				}
+				if !strings.Contains(part, "-") {
+					return false
+				}
+			}
+			return true
+		},
+		"Moves should follow format: L#-roomname",
+	)
+	allResults = append(allResults, result10)
+
+	// TEST 11: Bottleneck scenario
+	result11 := testutils.RunTestWithCustomCheck(
+		"Bottleneck: single tunnel between two areas",
+		func() (interface{}, error) {
+			n := createBottleneckNest(8)
+			moves, err := AntMigration(n)
+			if err != nil {
+				return nil, err
+			}
+			return len(moves), nil
+		},
+		func(val interface{}) bool {
+			turns, ok := val.(int)
+			if !ok {
+				return false
+			}
+			// Bottleneck forces sequential movement
+			return turns >= 8
+		},
+		"Bottleneck should increase total turns",
+	)
+	allResults = append(allResults, result11)
+
+	// TEST 12: Large number of ants
+	result12 := testutils.RunTestWithCustomCheck(
+		"100 ants on network with 3 paths",
+		func() (interface{}, error) {
+			n := createThreePathNest(100)
+			moves, err := AntMigration(n)
+			if err != nil {
+				return nil, err
+			}
+			return len(moves), nil
+		},
+		func(val interface{}) bool {
+			turns, ok := val.(int)
+			if !ok {
+				return false
+			}
+			// Should be reasonable (not astronomically large)
+			return turns < 50
+		},
+		"Large ant count should still complete in reasonable time",
+	)
+	allResults = append(allResults, result12)
+
+	testutils.PrintTestSummary(allResults)
+}
+
+// Helper function: Creates straight line nest
+func createStraightLineNest(ants int, roomsBetween int) *nest.Nest {
+	n := nest.NewNest(ants, nil, nil)
+
+	start := n.AddRoom("start", 0, 0)
+	var prevRoom = start
+
+	for i := 1; i <= roomsBetween; i++ {
+		roomName := fmt.Sprintf("room%d", i)
+		newRoom := n.AddRoom(roomName, i, 0)
+		n.AddTunnel(prevRoom.Name, newRoom)
+		prevRoom = newRoom
+	}
+
+	end := n.AddRoom("end", roomsBetween+1, 0)
+	n.AddTunnel(prevRoom.Name, end)
+
+	n.StartRoom = start
+	n.EndRoom = end
+
+	return n
+}
+
+// Helper function: Creates two parallel paths
+func createParallelPathsNest(ants int) *nest.Nest {
+	n := nest.NewNest(ants, nil, nil)
+
+	start := n.AddRoom("start", 0, 0)
+	a1 := n.AddRoom("A1", 1, 1)
+	a2 := n.AddRoom("A2", 2, 1)
+	b1 := n.AddRoom("B1", 1, -1)
+	b2 := n.AddRoom("B2", 2, -1)
+	end := n.AddRoom("end", 3, 0)
+
+	n.StartRoom = start
+	n.EndRoom = end
+
+	// Path 1: start -> A1 -> A2 -> end
+	n.AddTunnel("start", a1)
+	n.AddTunnel("A1", a2)
+	n.AddTunnel("A2", end)
+
+	// Path 2: start -> B1 -> B2 -> end
+	n.AddTunnel("start", b1)
+	n.AddTunnel("B1", b2)
+	n.AddTunnel("B2", end)
+
+	return n
+}
+
+// Helper function: Creates nest where paths can share rooms
+func createSharedRoomNest() *nest.Nest {
+	n := nest.NewNest(5, nil, nil)
+
+	start := n.AddRoom("start", 0, 0)
+	hub := n.AddRoom("hub", 1, 0)
+	a := n.AddRoom("A", 2, 1)
+	b := n.AddRoom("B", 2, -1)
+	end := n.AddRoom("end", 3, 0)
+
+	n.StartRoom = start
+	n.EndRoom = end
+
+	n.AddTunnel("start", hub)
+	n.AddTunnel("hub", a)
+	n.AddTunnel("hub", b)
+	n.AddTunnel("a", end)
+	n.AddTunnel("b", end)
+
+	return n
+}
+
+// Helper function: Creates diamond shape network
+func createDiamondNest(ants int) *nest.Nest {
+	n := nest.NewNest(ants, nil, nil)
+
+	start := n.AddRoom("start", 0, 0)
+	top := n.AddRoom("top", 1, 1)
+	bottom := n.AddRoom("bottom", 1, -1)
+	middle := n.AddRoom("middle", 2, 0)
+	end := n.AddRoom("end", 3, 0)
+
+	n.StartRoom = start
+	n.EndRoom = end
+
+	n.AddTunnel("start", top)
+	n.AddTunnel("start", bottom)
+	n.AddTunnel("top", middle)
+	n.AddTunnel("bottom", middle)
+	n.AddTunnel("middle", end)
+
+	return n
+}
+
+// Helper function: Creates bottleneck (single tunnel connecting two halves)
+func createBottleneckNest(ants int) *nest.Nest {
+	n := nest.NewNest(ants, nil, nil)
+
+	start := n.AddRoom("start", 0, 0)
+	left1 := n.AddRoom("left1", 1, 1)
+	left2 := n.AddRoom("left2", 1, -1)
+	bridge := n.AddRoom("bridge", 2, 0)
+	right1 := n.AddRoom("right1", 3, 1)
+	right2 := n.AddRoom("right2", 3, -1)
+	end := n.AddRoom("end", 4, 0)
+
+	n.StartRoom = start
+	n.EndRoom = end
+
+	// Left side
+	n.AddTunnel("start", left1)
+	n.AddTunnel("start", left2)
+	n.AddTunnel("left1", bridge)
+	n.AddTunnel("left2", bridge)
+
+	// Bottleneck (only one connection)
+	n.AddTunnel("bridge", right1)
+
+	// Right side
+	n.AddTunnel("right1", right2)
+	n.AddTunnel("right1", end)
+	n.AddTunnel("right2", end)
+
+	return n
+}
+
+// Helper function: Creates three parallel paths
+func createThreePathNest(ants int) *nest.Nest {
+	n := nest.NewNest(ants, nil, nil)
+
+	start := n.AddRoom("start", 0, 0)
+	end := n.AddRoom("end", 4, 0)
+
+	n.StartRoom = start
+	n.EndRoom = end
+
+	// Create three parallel paths of different lengths
+	for path := 1; path <= 3; path++ {
+		y := path - 2 // -1, 0, 1
+		prev := start
+
+		for i := 1; i <= path+1; i++ {
+			roomName := fmt.Sprintf("P%d_R%d", path, i)
+			room := n.AddRoom(roomName, i, y)
+			n.AddTunnel(prev.Name, room)
+			prev = room
+		}
+
+		n.AddTunnel(prev.Name, end)
+	}
+
+	return n
+}
+=== ./internal/nest/nest_test.go ===
+package nest
+
+import (
+	"reflect"
+	"testing"
+)
+
+func TestNewNest(t *testing.T) {
+	test_rooms := []*Room{
+		{"0", 1, 2},
+		{"1", 2, 4},
+	}
+
+	test_tunnels := make(map[string][]*Room)
+	test_tunnels["l1-2"] = test_rooms
+
+	test_ants := 8
+	test_start_room := &Room{"9", 3, 8}
+	test_end_room := &Room{"7", 4, 8}
+
+	want := &Nest{
+		Rooms:     test_rooms,
+		Tunnels:   test_tunnels,
+		Ants:      test_ants,
+		StartRoom: test_start_room,
+		EndRoom:   test_end_room,
+	}
+
+	got := &Nest{
+		Rooms:     test_rooms,
+		Tunnels:   test_tunnels,
+		Ants:      test_ants,
+		StartRoom: test_start_room,
+		EndRoom:   test_end_room,
+	}
+
+	if !reflect.DeepEqual(want, got) {
+		t.Errorf("error creating nest %v", got)
+	}
+}
+=== ./internal/nest/nest.go ===
+package nest
+
+type Nest struct {
+	Rooms     []*Room
+	Tunnels   map[string][]*Room
+	Ants      int
+	StartRoom *Room
+	EndRoom   *Room
+}
+
+type Room struct {
+	Name string
+	X, Y int
+}
+
+type Tunnel map[string][]*Room
+
+func NewNest(ants int, start_room, end_room *Room) *Nest {
+	return &Nest{
+		Rooms:     []*Room{},
+		Tunnels:   make(map[string][]*Room),
+		Ants:      ants,
+		StartRoom: start_room,
+		EndRoom:   end_room,
+	}
+}
+
+func (n *Nest) AddRoom(name string, x, y int) *Room {
+	room := &Room{Name: name, X: x, Y: y}
+	n.Rooms = append(n.Rooms, room)
+	return room
+}
+
+func (n *Nest) AddTunnel(from string, to *Room) {
+	n.Tunnels[from] = append(n.Tunnels[from], to)
+}
+=== ./internal/output/output.go ===
+package output
+
+import (
+	"fmt"
+	"os"
+)
+
+func printFile(filename string) {
+	data, err := os.ReadFile(filename)
+	if err != nil {
+		return
+	}
+	fmt.Println(string(data))
+}
+
+func printOutput(moves []string) {
+	for _, m := range moves {
+		fmt.Println(m)
+	}
+}
+
+func PrintSimulation(filename string, moves []string) {
+	printFile(filename)
+	fmt.Println()
+	printOutput(moves)
+}
+=== ./internal/test/intergration_test.go ===
+package test
+
+import (
+	"fmt"
+	"learn.zone01kisumu.ke/git/fcharles/lem-in/internal/parser"
+	"learn.zone01kisumu.ke/git/fcharles/lem-in/internal/solver"
+	"learn.zone01kisumu.ke/git/fcharles/lem-in/internal/testutils"
+	"os"
+	"strings"
+	"testing"
+)
+
+func TestIntegration(t *testing.T) {
+	allResults := []testutils.TestResult{}
+
+	fmt.Println("\n" + strings.Repeat("=", 60))
+	fmt.Println("INTEGRATION TESTS - Complete End-to-End")
+	fmt.Println(strings.Repeat("=", 60))
+
+	// TEST 1: Simple house shape
+	result1 := testutils.RunTestWithCustomCheck(
+		"Integration: Simple house shape with 5 ants",
+		func() (interface{}, error) {
+			content := `5
+##start
+hall 0 0
+kitchen 1 1
+bedroom 1 -1
+##end
+garden 2 0
+hall-kitchen
+kitchen-garden
+hall-bedroom
+bedroom-garden
+`
+			tmpFile, err := testutils.CreateTempFile(content)
+			if err != nil {
+				return nil, err
+			}
+			defer os.Remove(tmpFile)
+
+			nest, err := parser.ParseInput(tmpFile)
+			if err != nil {
+				return nil, err
+			}
+
+			moves, err := solver.AntMigration(nest)
+			if err != nil {
+				return nil, err
+			}
+
+			return len(moves), nil
+		},
+		func(val interface{}) bool {
+			turns, ok := val.(int)
+			if !ok {
+				return false
+			}
+			// Should complete in reasonable time
+			return turns > 0 && turns < 15
+		},
+		"Should successfully parse, solve, and produce moves",
+	)
+	allResults = append(allResults, result1)
+
+	// TEST 2: Complex network
+	result2 := testutils.RunTestWithCustomCheck(
+		"Integration: Complex network with 8 ants",
+		func() (interface{}, error) {
+			content := `8
+##start
+entrance 0 0
+hall1 1 0
+hall2 2 0
+roomA 2 1
+roomB 2 -1
+roomC 3 1
+roomD 3 -1
+##end
+exit 4 0
+entrance-hall1
+hall1-hall2
+hall2-roomA
+hall2-roomB
+roomA-roomC
+roomB-roomD
+roomC-exit
+roomD-exit
+hall1-exit
+`
+			tmpFile, err := testutils.CreateTempFile(content)
+			if err != nil {
+				return nil, err
+			}
+			defer os.Remove(tmpFile)
+
+			nest, err := parser.ParseInput(tmpFile)
+			if err != nil {
+				return nil, err
+			}
+
+			moves, err := solver.AntMigration(nest)
+			if err != nil {
+				return nil, err
+			}
+
+			// Verify all ants reached end
+			lastTurn := moves[len(moves)-1]
+			antCount := strings.Count(lastTurn, "L")
+
+			return antCount, nil
+		},
+		func(val interface{}) bool {
+			antsLastTurn, ok := val.(int)
+			if !ok {
+				return false
+			}
+			return antsLastTurn > 0
+		},
+		"Multiple ants should finish in the same turn",
+	)
+	allResults = append(allResults, result2)
+
+	// TEST 3: Large grid
+	result3 := testutils.RunTestWithCustomCheck(
+		"Integration: 3x3 grid with 12 ants",
+		func() (interface{}, error) {
+			content := buildGridContent(3, 3, 12)
+			tmpFile, err := testutils.CreateTempFile(content)
+			if err != nil {
+				return nil, err
+			}
+			defer os.Remove(tmpFile)
+
+			nest, err := parser.ParseInput(tmpFile)
+			if err != nil {
+				return nil, err
+			}
+
+			moves, err := solver.AntMigration(nest)
+			if err != nil {
+				return nil, err
+			}
+
+			return len(moves), nil
+		},
+		func(val interface{}) bool {
+			turns, ok := val.(int)
+			if !ok {
+				return false
+			}
+			return turns > 0
+		},
+		"Should handle grid layouts efficiently",
+	)
+	allResults = append(allResults, result3)
+
+	testutils.PrintTestSummary(allResults)
+}
+
+func buildGridContent(width, height, ants int) string {
+	var builder strings.Builder
+
+	builder.WriteString(fmt.Sprintf("%d\n", ants))
+	builder.WriteString("##start\n")
+	builder.WriteString("start 0 0\n")
+
+	// Create grid rooms
+	for y := 0; y < height; y++ {
+		for x := 0; x < width; x++ {
+			if x == 0 && y == 0 {
+				continue
+			}
+			roomName := fmt.Sprintf("r%d_%d", x, y)
+			builder.WriteString(fmt.Sprintf("%s %d %d\n", roomName, x, y))
+		}
+	}
+
+	builder.WriteString("##end\n")
+	builder.WriteString(fmt.Sprintf("end %d %d\n", width-1, height-1))
+
+	// Create grid connections
+	for y := 0; y < height; y++ {
+		for x := 0; x < width; x++ {
+			current := getRoomName(x, y)
+
+			// Connect right
+			if x+1 < width {
+				right := getRoomName(x+1, y)
+				builder.WriteString(fmt.Sprintf("%s-%s\n", current, right))
+			}
+
+			// Connect down
+			if y+1 < height {
+				down := getRoomName(x, y+1)
+				builder.WriteString(fmt.Sprintf("%s-%s\n", current, down))
+			}
+		}
+	}
+
+	return builder.String()
+}
+
+func getRoomName(x, y int) string {
+	if x == 0 && y == 0 {
+		return "start"
+	}
+	return fmt.Sprintf("r%d_%d", x, y)
+}
+=== ./internal/test/benchmark_test.go ===
+package test
+
+import (
+	"learn.zone01kisumu.ke/git/fcharles/lem-in/internal/nest"
+	"learn.zone01kisumu.ke/git/fcharles/lem-in/internal/solver"
+	"testing"
+)
+
+func BenchmarkFindAllPaths(b *testing.B) {
+	n := createComplexNest(20)
+
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		solver.FindAllPaths(n)
+	}
+}
+
+func BenchmarkDistributeAnts(b *testing.B) {
+	paths := solver.CreateTestPaths([]int{3, 4, 5, 6, 7, 8, 9, 10})
+
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		solver.DistributeAnts(paths, 1000)
+	}
+}
+
+func BenchmarkAntMigration(b *testing.B) {
+	n := createComplexNest(50)
+
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		solver.AntMigration(n)
+	}
+}
+
+func createComplexNest(ants int) *nest.Nest {
+	n := nest.NewNest(ants, nil, nil)
+
+	start := n.AddRoom("start", 0, 0)
+
+	// Create a complex network
+	nodes := make([]*nest.Room, 10)
+	for i := 0; i < 10; i++ {
+		nodes[i] = n.AddRoom(string(rune('A'+i)), i+1, 0)
+	}
+
+	end := n.AddRoom("end", 11, 0)
+
+	n.StartRoom = start
+	n.EndRoom = end
+
+	// Connect in a mesh
+	n.AddTunnel("start", nodes[0])
+	for i := 0; i < 9; i++ {
+		n.AddTunnel(nodes[i].Name, nodes[i+1])
+	}
+	n.AddTunnel(nodes[9].Name, end)
+
+	// Add cross connections
+	for i := 0; i < 9; i++ {
+		n.AddTunnel(nodes[i].Name, end)
+	}
+
+	return n
+}
+=== ./internal/parser/parse_test.go ===
+// internal/parser/parser_test.go
+package parser
+
+import (
+	"fmt"
+	"learn.zone01kisumu.ke/git/fcharles/lem-in/internal/testutils"
+	"learn.zone01kisumu.ke/git/fcharles/lem-in/internal/utils/errors"
+	"os"
+	"strings"
+	"testing"
+)
+
+func TestParser(t *testing.T) {
+	allResults := []testutils.TestResult{}
+
+	// TEST 1: Basic valid input
+	fmt.Println("\n" + strings.Repeat("-", 60))
+	result1 := testutils.RunTest("Basic valid input with 3 ants", func() (interface{}, error) {
+		content := `3
+##start
+A 0 0
+B 1 1
+##end
+C 2 2
+A-B
+B-C
+`
+		tmpFile, err := testutils.CreateTempFile(content)
+		if err != nil {
+			return nil, err
+		}
+		defer os.Remove(tmpFile)
+
+		nest, err := ParseInput(tmpFile)
+		if err != nil {
+			return nil, err
+		}
+
+		return fmt.Sprintf("Ants=%d,Start=%s,End=%s,Rooms=%d,Tunnels=%d",
+			nest.Ants, nest.StartRoom.Name, nest.EndRoom.Name, len(nest.Rooms), len(nest.Tunnels)), nil
+	}, "Ants=3,Start=A,End=C,Rooms=3,Tunnels=3")
+	allResults = append(allResults, result1)
+
+	// TEST 2: Input with comments
+	result2 := testutils.RunTest("Input with comment lines", func() (interface{}, error) {
+		content := `5
+# This is a comment
+##start
+start 0 0
+# Another comment
+room1 1 1
+##end
+end 2 2
+start-room1
+room1-end
+`
+		tmpFile, err := testutils.CreateTempFile(content)
+		if err != nil {
+			return nil, err
+		}
+		defer os.Remove(tmpFile)
+
+		nest, err := ParseInput(tmpFile)
+		if err != nil {
+			return nil, err
+		}
+
+		return fmt.Sprintf("Ants=%d,Start=%s,End=%s,Rooms=%d",
+			nest.Ants, nest.StartRoom.Name, nest.EndRoom.Name, len(nest.Rooms)), nil
+	}, "Ants=5,Start=start,End=end,Rooms=3")
+	allResults = append(allResults, result2)
+
+	// TEST 3: Invalid ant count (non-numeric)
+	result3 := testutils.RunTest("Invalid ant count (non-numeric)", func() (interface{}, error) {
+		content := `abc
+##start
+A 0 0
+##end
+B 1 1
+A-B
+`
+		tmpFile, err := testutils.CreateTempFile(content)
+		if err != nil {
+			return nil, err
+		}
+		defer os.Remove(tmpFile)
+
+		_, err = ParseInput(tmpFile)
+		return err == errors.InvalidAntCount, nil
+	}, true)
+	allResults = append(allResults, result3)
+
+	// TEST 4: No start room
+	result4 := testutils.RunTest("Missing start room", func() (interface{}, error) {
+		content := `3
+A 0 0
+##end
+B 1 1
+A-B
+`
+		tmpFile, err := testutils.CreateTempFile(content)
+		if err != nil {
+			return nil, err
+		}
+		defer os.Remove(tmpFile)
+
+		_, err = ParseInput(tmpFile)
+		return err == errors.StartRoomUnknown, nil
+	}, true)
+	allResults = append(allResults, result4)
+
+	// TEST 5: No end room
+	result5 := testutils.RunTest("Missing end room", func() (interface{}, error) {
+		content := `3
+##start
+A 0 0
+B 1 1
+A-B
+`
+		tmpFile, err := testutils.CreateTempFile(content)
+		if err != nil {
+			return nil, err
+		}
+		defer os.Remove(tmpFile)
+
+		_, err = ParseInput(tmpFile)
+		return err == errors.EndRoomUnknown, nil
+	}, true)
+	allResults = append(allResults, result5)
+
+	// TEST 6: Duplicate start room
+	result6 := testutils.RunTest("Duplicate start room markers", func() (interface{}, error) {
+		content := `3
+##start
+##start
+A 0 0
+##end
+B 1 1
+A-B
+`
+		tmpFile, err := testutils.CreateTempFile(content)
+		if err != nil {
+			return nil, err
+		}
+		defer os.Remove(tmpFile)
+
+		_, err = ParseInput(tmpFile)
+		return err != nil, nil
+	}, true)
+	allResults = append(allResults, result6)
+
+	// TEST 7: Duplicate end room
+	result7 := testutils.RunTest("Duplicate end room markers", func() (interface{}, error) {
+		content := `3
+##start
+A 0 0
+##end
+##end
+B 1 1
+A-B
+`
+		tmpFile, err := testutils.CreateTempFile(content)
+		if err != nil {
+			return nil, err
+		}
+		defer os.Remove(tmpFile)
+
+		_, err = ParseInput(tmpFile)
+		return err != nil, nil
+	}, true)
+	allResults = append(allResults, result7)
+
+	// TEST 8: Duplicate room names
+	result8 := testutils.RunTest("Duplicate room names", func() (interface{}, error) {
+		content := `3
+##start
+A 0 0
+A 1 1
+##end
+B 2 2
+A-B
+`
+		tmpFile, err := testutils.CreateTempFile(content)
+		if err != nil {
+			return nil, err
+		}
+		defer os.Remove(tmpFile)
+
+		_, err = ParseInput(tmpFile)
+		return err == errors.DuplicateRoomName, nil
+	}, true)
+	allResults = append(allResults, result8)
+
+	// TEST 9: Duplicate coordinates
+	result9 := testutils.RunTest("Duplicate coordinates", func() (interface{}, error) {
+		content := `3
+##start
+A 0 0
+B 0 0
+##end
+C 1 1
+A-B
+B-C
+`
+		tmpFile, err := testutils.CreateTempFile(content)
+		if err != nil {
+			return nil, err
+		}
+		defer os.Remove(tmpFile)
+
+		_, err = ParseInput(tmpFile)
+		return err == errors.DuplicateCoordinates, nil
+	}, true)
+	allResults = append(allResults, result9)
+
+	// TEST 10: Room name starting with L (invalid)
+	result10 := testutils.RunTest("Room name starting with L (invalid)", func() (interface{}, error) {
+		content := `3
+##start
+Lroom 0 0
+##end
+B 1 1
+Lroom-B
+`
+		tmpFile, err := testutils.CreateTempFile(content)
+		if err != nil {
+			return nil, err
+		}
+		defer os.Remove(tmpFile)
+
+		_, err = ParseInput(tmpFile)
+		return err == errors.WrongRoomName, nil
+	}, true)
+	allResults = append(allResults, result10)
+
+	// TEST 11: Invalid coordinates (non-integer)
+	result11 := testutils.RunTest("Invalid coordinates (non-integer)", func() (interface{}, error) {
+		content := `3
+##start
+A x y
+##end
+B 1 1
+A-B
+`
+		tmpFile, err := testutils.CreateTempFile(content)
+		if err != nil {
+			return nil, err
+		}
+		defer os.Remove(tmpFile)
+
+		_, err = ParseInput(tmpFile)
+		return err == errors.WrongCoordinates, nil
+	}, true)
+	allResults = append(allResults, result11)
+
+	// TEST 12: Self-loop tunnel
+	result12 := testutils.RunTest("Self-loop tunnel (A-A)", func() (interface{}, error) {
+		content := `3
+##start
+A 0 0
+##end
+B 1 1
+A-A
+`
+		tmpFile, err := testutils.CreateTempFile(content)
+		if err != nil {
+			return nil, err
+		}
+		defer os.Remove(tmpFile)
+
+		_, err = ParseInput(tmpFile)
+		return err == errors.CycleRoomLink, nil
+	}, true)
+	allResults = append(allResults, result12)
+
+	// TEST 13: Tunnel to non-existent room
+	result13 := testutils.RunTest("Tunnel to non-existent room", func() (interface{}, error) {
+		content := `3
+##start
+A 0 0
+##end
+B 1 1
+A-C
+`
+		tmpFile, err := testutils.CreateTempFile(content)
+		if err != nil {
+			return nil, err
+		}
+		defer os.Remove(tmpFile)
+
+		_, err = ParseInput(tmpFile)
+		return err == errors.TunnelDoesNotExist, nil
+	}, true)
+	allResults = append(allResults, result13)
+
+	// TEST 14: Duplicate tunnel
+	result14 := testutils.RunTest("Duplicate tunnel", func() (interface{}, error) {
+		content := `3
+##start
+A 0 0
+B 1 1
+##end
+C 2 2
+A-B
+A-B
+B-C
+`
+		tmpFile, err := testutils.CreateTempFile(content)
+		if err != nil {
+			return nil, err
+		}
+		defer os.Remove(tmpFile)
+
+		_, err = ParseInput(tmpFile)
+		return err == errors.DuplicateTunnel, nil
+	}, true)
+	allResults = append(allResults, result14)
+
+	// TEST 15: Invalid tunnel format
+	result15 := testutils.RunTest("Invalid tunnel format", func() (interface{}, error) {
+		content := `3
+##start
+A 0 0
+B 1 1
+##end
+C 2 2
+A--B
+`
+		tmpFile, err := testutils.CreateTempFile(content)
+		if err != nil {
+			return nil, err
+		}
+		defer os.Remove(tmpFile)
+
+		_, err = ParseInput(tmpFile)
+		return err == errors.InvalidTunnel, nil
+	}, true)
+	allResults = append(allResults, result15)
+
+	// TEST 16: Invalid room format (less than 3 parts)
+	result16 := testutils.RunTest("Invalid room format (less than 3 parts)", func() (interface{}, error) {
+		content := `3
+##start
+A 0
+##end
+B 1 1
+A-B
+`
+		tmpFile, err := testutils.CreateTempFile(content)
+		if err != nil {
+			return nil, err
+		}
+		defer os.Remove(tmpFile)
+
+		_, err = ParseInput(tmpFile)
+		return err == errors.InvalidRoom, nil
+	}, true)
+	allResults = append(allResults, result16)
+
+	// TEST 17: Mixed order (rooms after tunnels are ignored)
+	result17 := testutils.RunTest("Mixed order (rooms after tunnels)", func() (interface{}, error) {
+		content := `3
+##start
+A 0 0
+B 1 1
+A-B
+##end
+C 2 2
+B-C
+`
+		tmpFile, err := testutils.CreateTempFile(content)
+		if err != nil {
+			return nil, err
+		}
+		defer os.Remove(tmpFile)
+
+		nest, err := ParseInput(tmpFile)
+		if err != nil {
+			return nil, err
+		}
+
+		return fmt.Sprintf("Start=%s,End=%s,Rooms=%d",
+			nest.StartRoom.Name, nest.EndRoom.Name, len(nest.Rooms)), nil
+	}, "Start=A,End=C,Rooms=3")
+	allResults = append(allResults, result17)
+
+	// TEST 18: Empty file
+	result18 := testutils.RunTest("Empty file", func() (interface{}, error) {
+		tmpFile, err := testutils.CreateTempFile("")
+		if err != nil {
+			return nil, err
+		}
+		defer os.Remove(tmpFile)
+
+		_, err = ParseInput(tmpFile)
+		return err != nil, nil
+	}, true)
+	allResults = append(allResults, result18)
+
+	// TEST 19: Only ants, no rooms
+	result19 := testutils.RunTest("Only ants, no rooms", func() (interface{}, error) {
+		content := `5`
+		tmpFile, err := testutils.CreateTempFile(content)
+		if err != nil {
+			return nil, err
+		}
+		defer os.Remove(tmpFile)
+
+		_, err = ParseInput(tmpFile)
+		return err == errors.StartRoomUnknown, nil
+	}, true)
+	allResults = append(allResults, result19)
+
+	// TEST 20: Complex graph with multiple paths
+	result20 := testutils.RunTest("Complex graph with multiple paths", func() (interface{}, error) {
+		content := `10
+##start
+start 0 0
+A 1 0
+B 1 1
+C 2 0
+D 2 1
+E 3 0
+##end
+end 4 0
+start-A
+start-B
+A-C
+B-D
+C-E
+D-E
+C-end
+E-end
+`
+		tmpFile, err := testutils.CreateTempFile(content)
+		if err != nil {
+			return nil, err
+		}
+		defer os.Remove(tmpFile)
+
+		nest, err := ParseInput(tmpFile)
+		if err != nil {
+			return nil, err
+		}
+
+		total_connections := 0
+		for _, connection := range nest.Tunnels {
+			total_connections += len(connection)
+		}
+
+		return fmt.Sprintf("Ants=%d,Rooms=%d,Connections=%d",
+			nest.Ants, len(nest.Rooms), total_connections), nil
+	}, "Ants=10,Rooms=7,Connections=16")
+	allResults = append(allResults, result20)
+
+	// Print final summary
+	testutils.PrintTestSummary(allResults)
+}
+=== ./internal/parser/parse.go ===
+package parser
+
+import (
+	_ "fmt"
+	"learn.zone01kisumu.ke/git/fcharles/lem-in/internal/nest"
+	"learn.zone01kisumu.ke/git/fcharles/lem-in/internal/utils/errors"
+	"os"
+	"strconv"
+	"strings"
+)
+
+func ParseInput(filename string) (*nest.Nest, error) {
+	data, err := os.ReadFile(filename)
+	if err != nil {
+		return nil, errors.ParseFile
+	}
+
+	lines := strings.Split(string(data), "\n")
+
+	ants, err := strconv.Atoi(strings.TrimSpace(lines[0]))
+	if err != nil {
+		return nil, errors.InvalidAntCount
+	}
+
+	n := nest.NewNest(ants, nil, nil)
+	roomMap := map[string]*nest.Room{}
+	coordMap := map[string]bool{}
+	edgeMap := map[string]bool{}
+
+	var start_room *nest.Room
+	var end_room *nest.Room
+
+	nextIsStart := false
+	nextIsEnd := false
+
+	for _, w := range lines[1:] {
+		w = strings.TrimSpace(w)
+		if w == "" {
+			continue
+		}
+
+		if w == "##start" {
+			if nextIsStart || nextIsEnd {
+				return nil, errors.InvalidRoom
+			}
+			nextIsStart = true
+			continue
+		}
+
+		if w == "##end" {
+			if nextIsStart || nextIsEnd {
+				return nil, errors.InvalidRoom
+			}
+			nextIsEnd = true
+			continue
+		}
+
+		if strings.HasPrefix(w, "#") {
+			continue
+		}
+
+		if strings.Contains(w, "-") {
+			parts := strings.Split(w, "-")
+			if len(parts) != 2 {
+				return nil, errors.InvalidTunnel
+			}
+
+			if parts[0] == parts[1] {
+				return nil, errors.CycleRoomLink
+			}
+
+			r1 := roomMap[parts[0]]
+			r2 := roomMap[parts[1]]
+
+			if r1 == nil || r2 == nil {
+				return nil, errors.TunnelDoesNotExist
+			}
+
+			edgeKey := parts[0] + "-" + parts[1]
+			reverseKey := parts[1] + "-" + parts[0]
+
+			if edgeMap[edgeKey] || edgeMap[reverseKey] {
+				return nil, errors.DuplicateTunnel
+			}
+
+			edgeMap[edgeKey] = true
+
+			n.AddTunnel(r1.Name, r2)
+			n.AddTunnel(r2.Name, r1)
+
+			continue
+		}
+
+		// room
+		parts := strings.Fields(w)
+		if len(parts) != 3 {
+			return nil, errors.InvalidRoom
+		}
+
+		if strings.HasPrefix(parts[0], "L") || strings.HasPrefix(parts[0], "#") {
+			return nil, errors.WrongRoomName
+		}
+
+		if _, exists := roomMap[parts[0]]; exists {
+			return nil, errors.DuplicateRoomName
+		}
+
+		x, err := strconv.Atoi(parts[1])
+		if err != nil {
+			return nil, errors.WrongCoordinates
+		}
+
+		y, err := strconv.Atoi(parts[2])
+		if err != nil {
+			return nil, errors.WrongCoordinates
+		}
+
+		key := parts[1] + "," + parts[2]
+		if coordMap[key] {
+			return nil, errors.DuplicateCoordinates
+		}
+		coordMap[key] = true
+
+		room := n.AddRoom(parts[0], x, y)
+		roomMap[parts[0]] = room
+
+		if nextIsStart {
+			if start_room != nil {
+				return nil, errors.StartRoomDuplicate
+			}
+			start_room = room
+			nextIsStart = false
+		}
+
+		if nextIsEnd {
+			if end_room != nil {
+				return nil, errors.EndRoomDuplicate
+			}
+			end_room = room
+			nextIsEnd = false
+		}
+	}
+
+	n.StartRoom = start_room
+	if n.StartRoom == nil {
+		return nil, errors.StartRoomUnknown
+	}
+	n.EndRoom = end_room
+	if n.EndRoom == nil {
+		return nil, errors.EndRoomUnknown
+	}
+
+	return n, nil
+}
+=== ./main.go ===
+package main
+
+import (
+	"fmt"
+	"learn.zone01kisumu.ke/git/fcharles/lem-in/internal/output"
+	"learn.zone01kisumu.ke/git/fcharles/lem-in/internal/parser"
+	"learn.zone01kisumu.ke/git/fcharles/lem-in/internal/solver"
+)
+
+func main() {
+	filename := "internal/test/sample.txt"
+
+	n, err := parser.ParseInput(filename)
+	if err != nil {
+		fmt.Println(err)
+	}
+	migrated, err := solver.AntMigration(n)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+
+	output.PrintSimulation(filename, migrated)
+}

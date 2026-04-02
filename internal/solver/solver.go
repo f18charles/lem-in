@@ -18,7 +18,7 @@ func AntMigration(n *nest.Nest) ([]string, error) {
 
 	ants_per_path := DistributeAnts(selected_paths, n.Ants)
 
-	moves := simulatePaths(paths, ants_per_path)
+	moves := simulatePaths(selected_paths, ants_per_path)
 
 	return moves, nil
 }
