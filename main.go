@@ -10,17 +10,23 @@ import (
 )
 
 func main() {
-	if len(os.Args[1:]) != 1 {
+	if len(os.Args) < 2 {
 		fmt.Println(errors.FileMissing)
 		return
 	}
-	filename := os.Args[1]
 
-	n, err := parser.ParseInput(filename)
+	file, err := os.Open(os.Args[1])
+	if err != nil {
+		fmt.Println(errors.FileError)
+	}
+	defer file.Close()
+
+	n, err := parser.ParseInput(file)
 	if err != nil {
 		fmt.Println(err)
 		return
 	}
+
 	migrated, err := solver.AntMigration(n)
 	if err != nil {
 		fmt.Println(err)

@@ -23,7 +23,7 @@ func DistributeAnts(paths [][]*nest.Room, total_ants int) []int {
 		best_cost := path_lengths[0] + ants_per_path[0]
 
 		for i := 1; i < num_paths; i++ {
-			cost := path_lengths[i] + ants_per_path[i]
+			cost := path_lengths[i] + ants_per_path[i] - 1
 			if cost < best_cost {
 				best_cost = cost
 				best_path = i
