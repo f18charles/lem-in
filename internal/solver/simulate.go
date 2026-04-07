@@ -8,8 +8,8 @@ import (
 
 func SimulateMigration(n *nest.Nest, paths [][]string) []string {
 	type Ant struct {
-		Path_index int
-		Step       int
+		path_index int
+		step       int
 	}
 
 	total_moves := []string{}
@@ -31,7 +31,7 @@ func SimulateMigration(n *nest.Nest, paths [][]string) []string {
 	antID := 0
 	for p, count := range ants_per_path {
 		for i := 0; i < count; i++ {
-			ants[antID] = Ant{Path_index: p, Step: 0}
+			ants[antID] = Ant{path_index: p, step: 0}
 			antID++
 		}
 	}
@@ -42,15 +42,15 @@ func SimulateMigration(n *nest.Nest, paths [][]string) []string {
 		occupied := map[string]bool{}
 
 		for i := range ants {
-			path := paths[ants[i].Path_index]
-			if ants[i].Step >= len(path)-1 {
+			path := paths[ants[i].path_index]
+			if ants[i].step >= len(path)-1 {
 				continue
 			}
 
-			next := path[ants[i].Step+1]
+			next := path[ants[i].step+1]
 			if next == n.EndRoom.Name || !occupied[next] {
 				occupied[next] = true
-				ants[i].Step++
+				ants[i].step++
 				moves = append(moves, fmt.Sprintf("L%d-%s", i+1, next))
 				if next == n.EndRoom.Name {
 					done++
