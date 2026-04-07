@@ -1,11 +1,11 @@
 package parser
 
 import (
+	"bufio"
+	"fmt"
 	_ "fmt"
 	"learn.zone01kisumu.ke/git/fcharles/lem-in/internal/nest"
 	"learn.zone01kisumu.ke/git/fcharles/lem-in/internal/utils/errors"
-	"bufio"
-	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -19,7 +19,6 @@ func ParseInput(filename string) (*nest.Nest, error) {
 	defer file.Close()
 
 	lines := []string{}
-	
 
 	scanner := bufio.NewScanner(file)
 	for scanner.Scan() {
@@ -28,9 +27,9 @@ func ParseInput(filename string) (*nest.Nest, error) {
 
 	ants, err := strconv.Atoi(lines[0])
 	if err != nil {
-		return nil, fmt.Errorf("%v",errors.InvalidAntCount)
+		return nil, fmt.Errorf("%v", errors.InvalidAntCount)
 	}
-	
+
 	n := &nest.Nest{Ants: ants, Tunnels: make(map[string][]*nest.Room)}
 	room_map := make(map[string]*nest.Room)
 
@@ -70,7 +69,7 @@ func ParseInput(filename string) (*nest.Nest, error) {
 			x, xerr := strconv.Atoi(parts[1])
 			y, yerr := strconv.Atoi(parts[2])
 			if xerr != nil || yerr != nil {
-				return nil, fmt.Errorf("%v",errors.WrongCoordinates)
+				return nil, fmt.Errorf("%v", errors.WrongCoordinates)
 			}
 			if strings.HasPrefix(parts[0], "L") || strings.HasPrefix(parts[0], "#") {
 				return nil, fmt.Errorf("%v", errors.WrongRoomName)
@@ -78,7 +77,7 @@ func ParseInput(filename string) (*nest.Nest, error) {
 			if _, exists := room_map[parts[0]]; exists {
 				return nil, fmt.Errorf("%v", errors.DuplicateRoomName)
 			}
-			room := &nest.Room{Name: parts[0], X:x, Y:y}
+			room := &nest.Room{Name: parts[0], X: x, Y: y}
 			n.Rooms = append(n.Rooms, room)
 			room_map[room.Name] = room
 

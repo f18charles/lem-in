@@ -3,8 +3,8 @@ package parser
 
 import (
 	"fmt"
-	"learn.zone01kisumu.ke/git/fcharles/lem-in/internal/testutils"
 	"learn.zone01kisumu.ke/git/fcharles/lem-in/internal/utils/errors"
+	"learn.zone01kisumu.ke/git/fcharles/lem-in/internal/utils/testutils"
 	"os"
 	"strings"
 	"testing"
