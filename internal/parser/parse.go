@@ -4,153 +4,99 @@ import (
 	_ "fmt"
 	"learn.zone01kisumu.ke/git/fcharles/lem-in/internal/nest"
 	"learn.zone01kisumu.ke/git/fcharles/lem-in/internal/utils/errors"
+	"bufio"
+	"fmt"
 	"os"
 	"strconv"
 	"strings"
 )
 
 func ParseInput(filename string) (*nest.Nest, error) {
-	data, err := os.ReadFile(filename)
+	file, err := os.Open(os.Args[1])
 	if err != nil {
-		return nil, errors.ParseFile
+		fmt.Println(errors.FileError)
+	}
+	defer file.Close()
+
+	lines := []string{}
+	
+
+	scanner := bufio.NewScanner(file)
+	for scanner.Scan() {
+		lines = append(lines, scanner.Text())
 	}
 
-	if len(data) == 0 {
-		return nil, errors.FileEmpty
-	}
-	lines := strings.Split(string(data), "\n")
-
-	ants, err := strconv.Atoi(strings.TrimSpace(lines[0]))
+	ants, err := strconv.Atoi(lines[0])
 	if err != nil {
-		return nil, errors.InvalidAntCount
+		return nil, fmt.Errorf("%v",errors.InvalidAntCount)
 	}
-
-	n := nest.NewNest(ants, nil, nil)
-	roomMap := map[string]*nest.Room{}
-	coordMap := map[string]bool{}
-	edgeMap := map[string]bool{}
-
-	var start_room *nest.Room
-	var end_room *nest.Room
+	
+	n := &nest.Nest{Ants: ants, Tunnels: make(map[string][]*nest.Room)}
+	room_map := make(map[string]*nest.Room)
 
 	nextIsStart := false
 	nextIsEnd := false
 
-	for _, w := range lines[1:] {
-		w = strings.TrimSpace(w)
-		if w == "" {
+	for _, line := range lines {
+		if line == "" || (strings.HasPrefix(line, "#") && line != "##start" && line != "##end") {
 			continue
 		}
 
-		if w == "##start" {
-			if nextIsStart || nextIsEnd {
-				return nil, errors.InvalidRoom
-			}
+		if line == "##start" {
 			nextIsStart = true
 			continue
 		}
 
-		if w == "##end" {
-			if nextIsStart || nextIsEnd {
-				return nil, errors.InvalidRoom
-			}
+		if line == "##end" {
 			nextIsEnd = true
 			continue
 		}
 
-		if strings.HasPrefix(w, "#") {
+		if strings.Contains(line, "-") && !strings.HasPrefix(line, "L") {
+			parts := strings.Split(line, "-")
+			if len(parts) == 2 {
+				a, b := room_map[parts[0]], room_map[parts[1]]
+				if a == nil || b == nil {
+					return nil, fmt.Errorf("%v", errors.TunnelDoesNotExist)
+				}
+				n.AddTunnel(a.Name, b)
+				n.AddTunnel(b.Name, a)
+			}
 			continue
 		}
 
-		if strings.Contains(w, "-") {
-			parts := strings.Split(w, "-")
-			if len(parts) != 2 {
-				return nil, errors.InvalidTunnel
+		parts := strings.Fields(line)
+		if len(parts) == 3 {
+			x, xerr := strconv.Atoi(parts[1])
+			y, yerr := strconv.Atoi(parts[2])
+			if xerr != nil || yerr != nil {
+				return nil, fmt.Errorf("%v",errors.WrongCoordinates)
 			}
-
-			if parts[0] == parts[1] {
-				return nil, errors.CycleRoomLink
+			if strings.HasPrefix(parts[0], "L") || strings.HasPrefix(parts[0], "#") {
+				return nil, fmt.Errorf("%v", errors.WrongRoomName)
 			}
-
-			r1 := roomMap[parts[0]]
-			r2 := roomMap[parts[1]]
-
-			if r1 == nil || r2 == nil {
-				return nil, errors.TunnelDoesNotExist
+			if _, exists := room_map[parts[0]]; exists {
+				return nil, fmt.Errorf("%v", errors.DuplicateRoomName)
 			}
+			room := &nest.Room{Name: parts[0], X:x, Y:y}
+			n.Rooms = append(n.Rooms, room)
+			room_map[room.Name] = room
 
-			edgeKey := parts[0] + "-" + parts[1]
-			reverseKey := parts[1] + "-" + parts[0]
-
-			if edgeMap[edgeKey] || edgeMap[reverseKey] {
-				return nil, errors.DuplicateTunnel
+			if nextIsStart {
+				n.StartRoom = room
+				nextIsStart = false
+			} else if nextIsEnd {
+				n.EndRoom = room
+				nextIsEnd = false
 			}
-
-			edgeMap[edgeKey] = true
-
-			n.AddTunnel(r1.Name, r2)
-			n.AddTunnel(r2.Name, r1)
-
-			continue
-		}
-
-		// room
-		parts := strings.Fields(w)
-		if len(parts) != 3 {
-			return nil, errors.InvalidRoom
-		}
-
-		if strings.HasPrefix(parts[0], "L") || strings.HasPrefix(parts[0], "#") {
-			return nil, errors.WrongRoomName
-		}
-
-		if _, exists := roomMap[parts[0]]; exists {
-			return nil, errors.DuplicateRoomName
-		}
-
-		x, err := strconv.Atoi(parts[1])
-		if err != nil {
-			return nil, errors.WrongCoordinates
-		}
-
-		y, err := strconv.Atoi(parts[2])
-		if err != nil {
-			return nil, errors.WrongCoordinates
-		}
-
-		key := parts[1] + "," + parts[2]
-		if coordMap[key] {
-			return nil, errors.DuplicateCoordinates
-		}
-		coordMap[key] = true
-
-		room := n.AddRoom(parts[0], x, y)
-		roomMap[parts[0]] = room
-
-		if nextIsStart {
-			if start_room != nil {
-				return nil, errors.StartRoomDuplicate
-			}
-			start_room = room
-			nextIsStart = false
-		}
-
-		if nextIsEnd {
-			if end_room != nil {
-				return nil, errors.EndRoomDuplicate
-			}
-			end_room = room
-			nextIsEnd = false
 		}
 	}
 
-	n.StartRoom = start_room
 	if n.StartRoom == nil {
-		return nil, errors.StartRoomUnknown
+		return nil, fmt.Errorf("%v", errors.StartRoomUnknown)
 	}
-	n.EndRoom = end_room
 	if n.EndRoom == nil {
-		return nil, errors.EndRoomUnknown
+		return nil, fmt.Errorf("%v", errors.EndRoomUnknown)
 	}
 
 	return n, nil

@@ -15,13 +15,7 @@ func main() {
 		return
 	}
 
-	file, err := os.Open(os.Args[1])
-	if err != nil {
-		fmt.Println(errors.FileError)
-	}
-	defer file.Close()
-
-	n, err := parser.ParseInput(file)
+	n, err := parser.ParseInput(os.Args[1])
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -33,5 +27,5 @@ func main() {
 		return
 	}
 
-	output.PrintSimulation(filename, migrated)
+	output.PrintSimulation(os.Args[1], migrated)
 }
