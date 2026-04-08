@@ -20,7 +20,7 @@ func printOutput(moves []string) {
 }
 
 func PrintSimulation(filename string, moves []string) {
-	// printFile(filename)
-	// fmt.Println()
+	printFile(filename)
+	fmt.Println()
 	printOutput(moves)
 }
