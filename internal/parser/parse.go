@@ -3,16 +3,15 @@ package parser
 import (
 	"bufio"
 	"fmt"
-	_ "fmt"
+	"os"
 	"learn.zone01kisumu.ke/git/fcharles/lem-in/internal/nest"
 	"learn.zone01kisumu.ke/git/fcharles/lem-in/internal/utils/errors"
-	"os"
 	"strconv"
 	"strings"
 )
 
 func ParseInput(filename string) (*nest.Nest, error) {
-	file, err := os.Open(os.Args[1])
+	file, err := os.Open(filename)
 	if err != nil {
 		fmt.Println(errors.FileError)
 	}
