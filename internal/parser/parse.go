@@ -3,9 +3,9 @@ package parser
 import (
 	"bufio"
 	"fmt"
-	"os"
 	"learn.zone01kisumu.ke/git/fcharles/lem-in/internal/nest"
 	"learn.zone01kisumu.ke/git/fcharles/lem-in/internal/utils/errors"
+	"os"
 	"strconv"
 	"strings"
 )
@@ -24,6 +24,9 @@ func ParseInput(filename string) (*nest.Nest, error) {
 		lines = append(lines, scanner.Text())
 	}
 
+	if len(lines) == 0 {
+		return nil, fmt.Errorf("%v", errors.FileEmpty)
+	}
 	ants, err := strconv.Atoi(lines[0])
 	if err != nil {
 		return nil, fmt.Errorf("%v", errors.InvalidAntCount)

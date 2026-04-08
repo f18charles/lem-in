@@ -4,7 +4,7 @@ import "errors"
 
 var (
 	InvalidAntCount      = errors.New("ERROR: invalid data format, invalid number of Ants")
-	NoAntCount      = errors.New("ERROR: invalid data format, No ants found")
+	NoAntCount           = errors.New("ERROR: invalid data format, No ants found")
 	StartRoomUnknown     = errors.New("ERROR: invalid data format, no start room found")
 	StartRoomDuplicate   = errors.New("ERROR: invalid data format, more than one start room found")
 	EndRoomUnknown       = errors.New("ERROR: invalid data format, no end room found")

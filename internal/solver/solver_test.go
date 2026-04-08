@@ -49,7 +49,7 @@ func buildDiamond(ants int) *nest.Nest {
 func TestFindPaths_ReturnsPaths(t *testing.T) {
 	n := buildLinear(3, 2)
 	paths := FindPaths(n)
-	
+
 	if len(paths) == 0 {
 		t.Log("Warning: No paths found - this might be expected if max-flow fails")
 	}
@@ -59,13 +59,13 @@ func TestFindPaths_ReturnsPaths(t *testing.T) {
 func TestSimulateMigration_NoPanic(t *testing.T) {
 	n := buildLinear(1, 1)
 	paths := [][]string{{"start", "A", "end"}}
-	
+
 	defer func() {
 		if r := recover(); r != nil {
 			t.Errorf("SimulateMigration panicked: %v", r)
 		}
 	}()
-	
+
 	moves := SimulateMigration(n, paths)
 	if moves == nil {
 		t.Log("SimulateMigration returned nil")
@@ -75,13 +75,13 @@ func TestSimulateMigration_NoPanic(t *testing.T) {
 // Test that AntMigration returns something (not testing correctness)
 func TestAntMigration_ReturnsWithoutPanic(t *testing.T) {
 	n := buildLinear(2, 1)
-	
+
 	defer func() {
 		if r := recover(); r != nil {
 			t.Errorf("AntMigration panicked: %v", r)
 		}
 	}()
-	
+
 	moves, err := AntMigration(n)
 	if err != nil {
 		t.Logf("AntMigration returned error (may be expected): %v", err)
@@ -99,7 +99,7 @@ func TestAntMigration_NoPath_ReturnsError(t *testing.T) {
 	n.StartRoom = start
 	n.EndRoom = end
 	// No tunnels
-	
+
 	_, err := AntMigration(n)
 	if err == nil {
 		t.Log("Warning: Expected error for no path, but got nil")
@@ -130,13 +130,13 @@ func TestMinTurnsForPaths_RunsWithoutPanic(t *testing.T) {
 		{"start", "A", "end"},
 		{"start", "B", "end"},
 	}
-	
+
 	defer func() {
 		if r := recover(); r != nil {
 			t.Errorf("minTurnsForPaths panicked: %v", r)
 		}
 	}()
-	
+
 	result := minTurnsForPaths(4, paths)
 	t.Logf("minTurnsForPaths returned: %d", result)
 }
@@ -144,18 +144,18 @@ func TestMinTurnsForPaths_RunsWithoutPanic(t *testing.T) {
 // Integration test - just verify the whole pipeline runs
 func TestFullPipeline_RunsWithoutPanic(t *testing.T) {
 	n := buildDiamond(4)
-	
+
 	defer func() {
 		if r := recover(); r != nil {
 			t.Errorf("Full pipeline panicked: %v", r)
 		}
 	}()
-	
+
 	paths := FindPaths(n)
 	if len(paths) == 0 {
 		t.Skip("No paths found, skipping simulation test")
 	}
-	
+
 	moves := SimulateMigration(n, paths)
 	t.Logf("Generated %d moves", len(moves))
 }
