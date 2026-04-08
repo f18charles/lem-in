@@ -6,23 +6,25 @@ import (
 
 func FindPaths(n *nest.Nest) [][]string {
 	paths := [][]string{}
-	blocked := make(map[string]bool)
+	blockedEdges := make(map[[2]string]bool)
 
 	for {
-		path := findPath(n, blocked)
+		path := findPath(n, blockedEdges)
 		if path == nil {
 			break
 		}
 		paths = append(paths, path)
-		for _, room := range path[1 : len(path)-1] {
-			blocked[room] = true
+
+		for i:= 0; i < len(path)-1; i++ {
+			blockedEdges[[2]string{path[i], path[i+1]}] = true
+			blockedEdges[[2]string{path[i+1], path[i]}] = true
 		}
 	}
 
 	return paths
 }
 
-func findPath(n *nest.Nest, blocked map[string]bool) []string {
+func findPath(n *nest.Nest, blockedEdges map[[2]string]bool) []string {
 	visited := map[string]bool{n.StartRoom.Name: true}
 	queue := [][]string{{n.StartRoom.Name}}
 
@@ -36,12 +38,14 @@ func findPath(n *nest.Nest, blocked map[string]bool) []string {
 		}
 
 		for _, neighbor := range n.Tunnels[current] {
-			if !visited[neighbor.Name] && !blocked[neighbor.Name] {
-				visited[neighbor.Name] = true
-				new_path := append([]string{}, path...)
-				new_path = append(new_path, neighbor.Name)
-				queue = append(queue, new_path)
+			edge := [2]string{current, neighbor.Name}
+			if visited[neighbor.Name] || blockedEdges[edge] {
+				continue
 			}
+			visited[neighbor.Name] = true
+			newPath := append([]string{}, path...)
+			newPath = append(newPath, neighbor.Name)
+			queue = append(queue, newPath)
 		}
 	}
 
