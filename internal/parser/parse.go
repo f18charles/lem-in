@@ -58,6 +58,9 @@ func ParseInput(filename string) (*nest.Nest, error) {
 			parts := strings.Split(line, "-")
 			if len(parts) == 2 {
 				a, b := room_map[parts[0]], room_map[parts[1]]
+				if a == b {
+					return nil, fmt.Errorf("%v, %v-%v", errors.CycleRoomLink, a.Name, b.Name)
+				}
 				if a == nil || b == nil {
 					return nil, fmt.Errorf("%v", errors.TunnelDoesNotExist)
 				}
