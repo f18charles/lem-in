@@ -1,3 +1,4 @@
+// simulate.go
 package solver
 
 import (
@@ -39,7 +40,7 @@ func SimulateMigration(n *nest.Nest, paths [][]string) []string {
 	done := 0
 	for done < n.Ants {
 		moves := []string{}
-		occupied := map[string]bool{}
+		occupiedRooms := map[string]bool{}
 
 		for i := range ants {
 			path := paths[ants[i].path_index]
@@ -48,8 +49,10 @@ func SimulateMigration(n *nest.Nest, paths [][]string) []string {
 			}
 
 			next := path[ants[i].step+1]
-			if next == n.EndRoom.Name || !occupied[next] {
-				occupied[next] = true
+
+			// Allow move if: tunnel not used AND (room is end OR room is free)
+			if next == n.EndRoom.Name || !occupiedRooms[next] {
+				occupiedRooms[next] = true
 				ants[i].step++
 				moves = append(moves, fmt.Sprintf("L%d-%s", i+1, next))
 				if next == n.EndRoom.Name {

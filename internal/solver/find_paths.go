@@ -2,56 +2,9 @@ package solver
 
 import (
 	"learn.zone01kisumu.ke/git/fcharles/lem-in/internal/nest"
+	"sort"
+	"strings"
 )
-
-// func FindPaths(n *nest.Nest) [][]string {
-// 	paths := [][]string{}
-// 	blockedEdges := make(map[[2]string]bool)
-
-// 	for {
-// 		path := findPath(n, blockedEdges)
-// 		if path == nil {
-// 			break
-// 		}
-// 		paths = append(paths, path)
-
-// 		for i:= 0; i < len(path)-1; i++ {
-// 			blockedEdges[[2]string{path[i], path[i+1]}] = true
-// 			blockedEdges[[2]string{path[i+1], path[i]}] = true
-// 		}
-// 	}
-
-// 	return paths
-// }
-
-// func findPath(n *nest.Nest, blockedEdges map[[2]string]bool) []string {
-// 	visited := map[string]bool{n.StartRoom.Name: true}
-// 	queue := [][]string{{n.StartRoom.Name}}
-
-// 	for len(queue) > 0 {
-// 		path := queue[0]
-// 		queue = queue[1:]
-// 		current := path[len(path)-1]
-
-// 		if current == n.EndRoom.Name {
-// 			return path
-// 		}
-
-// 		for _, neighbor := range n.Tunnels[current] {
-// 			edge := [2]string{current, neighbor.Name}
-// 			if visited[neighbor.Name] || blockedEdges[edge] {
-// 				continue
-// 			}
-// 			visited[neighbor.Name] = true
-// 			newPath := append([]string{}, path...)
-// 			newPath = append(newPath, neighbor.Name)
-// 			queue = append(queue, newPath)
-// 		}
-// 	}
-
-// 	return nil
-// }
-
 
 type edge struct {
 	to, rev, cap int
@@ -114,21 +67,13 @@ func (g *flowGraph) bfs(source, sink int) []int {
 	return nil
 }
 
-func FindPaths(n *nest.Nest) [][]string {
+// maxFlowCount returns the maximum number of vertex-disjoint paths
+// from start to end using node-splitting max-flow.
+func maxFlowCount(n *nest.Nest) int {
 	g := newFlowGraph()
 	start := n.StartRoom.Name
 	end := n.EndRoom.Name
 
-	// Split every intermediate room into _in and _out with capacity 1
-	for _, room := range n.Rooms {
-		name := room.Name
-		if name == start || name == end {
-			continue
-		}
-		g.addEdge(name+"_in", name+"_out", 1)
-	}
-
-	// Add tunnel edges using split nodes
 	nodeOut := func(name string) string {
 		if name == start || name == end {
 			return name
@@ -142,22 +87,158 @@ func FindPaths(n *nest.Nest) [][]string {
 		return name + "_in"
 	}
 
-	for roomName, neighbors := range n.Tunnels {
-		for _, neighbor := range neighbors {
-			g.addEdge(nodeOut(roomName), nodeIn(neighbor.Name), 1)
+	sortedRooms := make([]*nest.Room, len(n.Rooms))
+	copy(sortedRooms, n.Rooms)
+	sort.Slice(sortedRooms, func(i, j int) bool {
+		return sortedRooms[i].Name < sortedRooms[j].Name
+	})
+	for _, room := range sortedRooms {
+		name := room.Name
+		if name == start || name == end {
+			continue
+		}
+		g.addEdge(nodeIn(name), nodeOut(name), 1)
+	}
+
+	roomNames := make([]string, 0, len(n.Tunnels))
+	for roomName := range n.Tunnels {
+		roomNames = append(roomNames, roomName)
+	}
+	sort.Strings(roomNames)
+	for _, roomName := range roomNames {
+		neighbors := n.Tunnels[roomName]
+		sorted := make([]*nest.Room, len(neighbors))
+		copy(sorted, neighbors)
+		sort.Slice(sorted, func(i, j int) bool {
+			return sorted[i].Name < sorted[j].Name
+		})
+		for _, nb := range sorted {
+			g.addEdge(nodeOut(roomName), nodeIn(nb.Name), 1)
 		}
 	}
 
 	source := g.id(start)
 	sink := g.id(end)
 
-	// Push max flow using BFS augmenting paths
+	count := 0
 	for {
 		edgePath := g.bfs(source, sink)
 		if edgePath == nil {
 			break
 		}
-		// Walk the path again to update capacities
+		count++
+		cur := source
+		for _, ei := range edgePath {
+			e := &g.edges[cur][ei]
+			e.cap--
+			g.edges[e.to][e.rev].cap++
+			cur = e.to
+		}
+	}
+	return count
+}
+
+// bfsPath finds one shortest path from start to end avoiding blockedRooms,
+// using plain BFS on room names (no node splitting needed here).
+func bfsPath(n *nest.Nest, blockedRooms map[string]bool) []string {
+	start := n.StartRoom.Name
+	end := n.EndRoom.Name
+
+	visited := map[string]bool{start: true}
+	queue := [][]string{{start}}
+
+	// Sort neighbors for determinism
+	neighbors := func(room string) []string {
+		nbs := n.Tunnels[room]
+		names := make([]string, len(nbs))
+		for i, nb := range nbs {
+			names[i] = nb.Name
+		}
+		sort.Strings(names)
+		return names
+	}
+
+	for len(queue) > 0 {
+		path := queue[0]
+		queue = queue[1:]
+		cur := path[len(path)-1]
+
+		if cur == end {
+			return path
+		}
+
+		for _, nb := range neighbors(cur) {
+			if visited[nb] {
+				continue
+			}
+			if nb != end && blockedRooms[nb] {
+				continue
+			}
+			visited[nb] = true
+			newPath := make([]string, len(path)+1)
+			copy(newPath, path)
+			newPath[len(path)] = nb
+			queue = append(queue, newPath)
+		}
+	}
+	return nil
+}
+
+func FindPaths(n *nest.Nest) [][]string {
+	g := newFlowGraph()
+	start := n.StartRoom.Name
+	end := n.EndRoom.Name
+
+	nodeOut := func(name string) string {
+		if name == start || name == end {
+			return name
+		}
+		return name + "_out"
+	}
+	nodeIn := func(name string) string {
+		if name == start || name == end {
+			return name
+		}
+		return name + "_in"
+	}
+
+	sortedRooms := make([]*nest.Room, len(n.Rooms))
+	copy(sortedRooms, n.Rooms)
+	sort.Slice(sortedRooms, func(i, j int) bool {
+		return sortedRooms[i].Name < sortedRooms[j].Name
+	})
+	for _, room := range sortedRooms {
+		name := room.Name
+		if name == start || name == end {
+			continue
+		}
+		g.addEdge(nodeIn(name), nodeOut(name), 1)
+	}
+
+	roomNames := make([]string, 0, len(n.Tunnels))
+	for roomName := range n.Tunnels {
+		roomNames = append(roomNames, roomName)
+	}
+	sort.Strings(roomNames)
+	for _, roomName := range roomNames {
+		neighbors := n.Tunnels[roomName]
+		sorted := make([]*nest.Room, len(neighbors))
+		copy(sorted, neighbors)
+		sort.Slice(sorted, func(i, j int) bool { return sorted[i].Name < sorted[j].Name })
+		for _, nb := range sorted {
+			g.addEdge(nodeOut(roomName), nodeIn(nb.Name), 1)
+		}
+	}
+
+	source := g.id(start)
+	sink := g.id(end)
+
+	// Run Edmonds-Karp max-flow
+	for {
+		edgePath := g.bfs(source, sink)
+		if edgePath == nil {
+			break
+		}
 		cur := source
 		for _, ei := range edgePath {
 			e := &g.edges[cur][ei]
@@ -167,50 +248,125 @@ func FindPaths(n *nest.Nest) [][]string {
 		}
 	}
 
-	// Extract actual room-name paths by following used edges (cap went from 1 to 0)
-	paths := [][]string{}
-	// Outgoing edges from start that were used
-	for i, e := range g.edges[source] {
-		if g.edges[e.to][e.rev].cap == 1 { // reverse has cap 1 means flow was pushed
-			// Follow this flow path to sink
-			path := []string{start}
-			cur := source
-			ei := i
-			for cur != sink {
-				next := g.edges[cur][ei].to
-				roomName := g.nodes[next]
-				// Strip _in suffix — we're entering the room
-				actualName := roomName
-				if len(roomName) > 3 && roomName[len(roomName)-3:] == "_in" {
-					actualName = roomName[:len(roomName)-3]
-					if actualName != end {
-						path = append(path, actualName)
-					}
-				} else if roomName != end {
-					// skip _out nodes silently
-				} else {
-					path = append(path, end)
-				}
-				cur = next
-				// Find next used edge from cur
-				found := false
-				for j, ne := range g.edges[cur] {
-					if g.edges[ne.to][ne.rev].cap == 1 {
-						ei = j
-						found = true
-						break
-					}
-				}
-				if !found {
+	// Extract paths by tracing saturated forward edges from source.
+	// A forward edge carried flow if: original cap was 1, now cap == 0
+	// i.e. g.edges[ne.to][ne.rev].cap == 1 (reverse gained capacity)
+	//
+	// We use a "used" flag to prevent tracing the same edge twice.
+	used := make([][]bool, len(g.edges))
+	for i := range used {
+		used[i] = make([]bool, len(g.edges[i]))
+	}
+
+	allPaths := [][]string{}
+
+	for {
+		// Find an unused saturated outgoing edge from source
+		startEi := -1
+		for ei := range g.edges[source] {
+			e := g.edges[source][ei]
+			if !used[source][ei] && e.cap == 0 && g.edges[e.to][e.rev].cap == 1 {
+				startEi = ei
+				break
+			}
+		}
+		if startEi == -1 {
+			break
+		}
+
+		// Trace one full path from source to sink
+		nodePath := []int{source}
+		edgePath := [][2]int{{source, startEi}}
+		cur := g.edges[source][startEi].to
+		nodePath = append(nodePath, cur)
+
+		for cur != sink {
+			moved := false
+			for ei := range g.edges[cur] {
+				e := g.edges[cur][ei]
+				if !used[cur][ei] && e.cap == 0 && g.edges[e.to][e.rev].cap == 1 {
+					edgePath = append(edgePath, [2]int{cur, ei})
+					cur = e.to
+					nodePath = append(nodePath, cur)
+					moved = true
 					break
 				}
 			}
-			if path[len(path)-1] != end {
-				path = append(path, end)
+			if !moved {
+				break
 			}
-			paths = append(paths, path)
+		}
+
+		if cur != sink {
+			break // shouldn't happen with valid flow
+		}
+
+		// Mark edges used
+		for _, ep := range edgePath {
+			used[ep[0]][ep[1]] = true
+		}
+
+		// Convert node path to room names (collapse _in/_out pairs)
+		roomPath := []string{}
+		for _, nodeIdx := range nodePath {
+			name := g.nodes[nodeIdx]
+			if strings.HasSuffix(name, "_out") {
+				continue // skip internal _out nodes
+			}
+			// Strip _in suffix to get actual room name
+			if strings.HasSuffix(name, "_in") {
+				name = name[:len(name)-3]
+			}
+			roomPath = append(roomPath, name)
+		}
+		allPaths = append(allPaths, roomPath)
+	}
+
+	if len(allPaths) == 0 {
+		return nil
+	}
+
+	// Sort paths by length for stable prefix selection
+	sort.Slice(allPaths, func(i, j int) bool {
+		return len(allPaths[i]) < len(allPaths[j])
+	})
+
+	// Pick the prefix of paths that minimises total turns
+	bestTurns := -1
+	bestK := 1
+	for i := 1; i <= len(allPaths); i++ {
+		t := minTurnsForPaths(n.Ants, allPaths[:i])
+		if bestTurns == -1 || t < bestTurns {
+			bestTurns = t
+			bestK = i
 		}
 	}
 
-	return paths
+	return allPaths[:bestK]
+}
+
+// minTurnsForPaths computes the minimum turns to send `ants` ants
+// through the given paths using the greedy optimal distribution.
+func minTurnsForPaths(ants int, paths [][]string) int {
+	counts := make([]int, len(paths))
+	for i := 0; i < ants; i++ {
+		best := 0
+		bestT := turns(counts[0]+1, len(paths[0]))
+		for j := 1; j < len(paths); j++ {
+			t := turns(counts[j]+1, len(paths[j]))
+			if t < bestT {
+				bestT = t
+				best = j
+			}
+		}
+		counts[best]++
+	}
+	max := 0
+	for j, c := range counts {
+		t := turns(c, len(paths[j]))
+		if t > max {
+			max = t
+		}
+	}
+	return max
 }
