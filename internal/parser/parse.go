@@ -29,6 +29,9 @@ func ParseInput(filename string) (*nest.Nest, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%v", errors.InvalidAntCount)
 	}
+	if ants <= 0 {
+		return nil, fmt.Errorf("%v", errors.NoAntCount)
+	}
 
 	n := &nest.Nest{Ants: ants, Tunnels: make(map[string][]*nest.Room)}
 	room_map := make(map[string]*nest.Room)
