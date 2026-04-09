@@ -37,6 +37,7 @@ func ParseInput(filename string) (*nest.Nest, error) {
 
 	n := &nest.Nest{Ants: ants, Tunnels: make(map[string][]*nest.Room)}
 	room_map := make(map[string]*nest.Room)
+	cood_map := make(map[[2]int]bool)
 
 	nextIsStart := false
 	nextIsEnd := false
@@ -85,14 +86,25 @@ func ParseInput(filename string) (*nest.Nest, error) {
 			if _, exists := room_map[parts[0]]; exists {
 				return nil, fmt.Errorf("%v", errors.DuplicateRoomName)
 			}
+			if cood_map[[2]int{x,y}] {
+				return nil, fmt.Errorf("%v",errors.DuplicateCoordinates)
+			}
+			
 			room := &nest.Room{Name: parts[0], X: x, Y: y}
 			n.Rooms = append(n.Rooms, room)
 			room_map[room.Name] = room
+			cood_map[[2]int{x,y}] = true
 
 			if nextIsStart {
+				if n.StartRoom != nil {
+					return nil, fmt.Errorf("%v", errors.StartRoomDuplicate)
+				}
 				n.StartRoom = room
 				nextIsStart = false
 			} else if nextIsEnd {
+				if n.EndRoom != nil {
+					return nil, fmt.Errorf("%v", errors.EndRoomDuplicate)
+				}
 				n.EndRoom = room
 				nextIsEnd = false
 			}
