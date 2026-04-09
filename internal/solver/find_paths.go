@@ -7,7 +7,7 @@ import (
 )
 
 type edge struct {
-	to, rev, cap int
+	to, rev, cap, origCap int
 }
 
 type flowGraph struct {
@@ -33,8 +33,8 @@ func (g *flowGraph) id(name string) int {
 
 func (g *flowGraph) addEdge(from, to string, cap int) {
 	u, v := g.id(from), g.id(to)
-	g.edges[u] = append(g.edges[u], edge{v, len(g.edges[v]), cap})
-	g.edges[v] = append(g.edges[v], edge{u, len(g.edges[u]) - 1, 0})
+	g.edges[u] = append(g.edges[u], edge{v, len(g.edges[v]), cap, cap})
+	g.edges[v] = append(g.edges[v], edge{u, len(g.edges[u]) - 1, 0, 0})
 }
 
 func (g *flowGraph) bfs(source, sink int) []int {
@@ -265,7 +265,7 @@ func FindPaths(n *nest.Nest) [][]string {
 		startEi := -1
 		for ei := range g.edges[source] {
 			e := g.edges[source][ei]
-			if !used[source][ei] && e.cap == 0 && g.edges[e.to][e.rev].cap == 1 {
+			if !used[source][ei] && e.origCap == 1 && e.origCap == 1 && e.cap == 0 {
 				startEi = ei
 				break
 			}
@@ -284,7 +284,7 @@ func FindPaths(n *nest.Nest) [][]string {
 			moved := false
 			for ei := range g.edges[cur] {
 				e := g.edges[cur][ei]
-				if !used[cur][ei] && e.cap == 0 && g.edges[e.to][e.rev].cap == 1 {
+				if !used[cur][ei] && e.origCap == 1 && e.cap == 0 {
 					edgePath = append(edgePath, [2]int{cur, ei})
 					cur = e.to
 					nodePath = append(nodePath, cur)
