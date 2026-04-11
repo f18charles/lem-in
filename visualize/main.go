@@ -82,9 +82,17 @@ func parseAll(raw string) SimData {
 			ants, _ = strconv.Atoi(line)
 			continue
 		}
-		if line == "##start" { nextIsStart = true; continue }
-		if line == "##end"   { nextIsEnd = true;   continue }
-		if strings.HasPrefix(line, "#") { continue }
+		if line == "##start" {
+			nextIsStart = true
+			continue
+		}
+		if line == "##end" {
+			nextIsEnd = true
+			continue
+		}
+		if strings.HasPrefix(line, "#") {
+			continue
+		}
 
 		// Tunnel
 		if strings.Contains(line, "-") && !strings.HasPrefix(line, "L") {
@@ -92,7 +100,9 @@ func parseAll(raw string) SimData {
 			if len(parts) == 2 {
 				a, b := strings.TrimSpace(parts[0]), strings.TrimSpace(parts[1])
 				key := a + "|" + b
-				if a > b { key = b + "|" + a }
+				if a > b {
+					key = b + "|" + a
+				}
 				if !edgeSet[key] {
 					edgeSet[key] = true
 					edges = append(edges, [2]string{a, b})
@@ -106,17 +116,30 @@ func parseAll(raw string) SimData {
 		if len(parts) == 3 {
 			x, xe := strconv.Atoi(parts[1])
 			y, ye := strconv.Atoi(parts[2])
-			if xe != nil || ye != nil { continue }
+			if xe != nil || ye != nil {
+				continue
+			}
 			r := Room{Name: parts[0], X: x, Y: y}
-			if nextIsStart      { r.IsStart = true; nextIsStart = false } else
-			if nextIsEnd        { r.IsEnd   = true; nextIsEnd   = false }
+			if nextIsStart {
+				r.IsStart = true
+				nextIsStart = false
+			} else if nextIsEnd {
+				r.IsEnd = true
+				nextIsEnd = false
+			}
 			rooms = append(rooms, r)
 		}
 	}
 
-	if rooms == nil { rooms = []Room{} }
-	if edges == nil { edges = [][2]string{} }
-	if moves == nil { moves = [][]string{} }
+	if rooms == nil {
+		rooms = []Room{}
+	}
+	if edges == nil {
+		edges = [][2]string{}
+	}
+	if moves == nil {
+		moves = [][]string{}
+	}
 
 	return SimData{Rooms: rooms, Edges: edges, Moves: moves, Ants: ants}
 }
@@ -124,11 +147,16 @@ func parseAll(raw string) SimData {
 func openBrowser(url string) {
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
-	case "linux":   cmd = exec.Command("xdg-open", url)
-	case "darwin":  cmd = exec.Command("open", url)
-	case "windows": cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
+	case "linux":
+		cmd = exec.Command("xdg-open", url)
+	case "darwin":
+		cmd = exec.Command("open", url)
+	case "windows":
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
 	}
-	if cmd != nil { cmd.Start() }
+	if cmd != nil {
+		cmd.Start()
+	}
 }
 
 func main() {
@@ -149,7 +177,10 @@ func main() {
 	dataJSON, _ := json.Marshal(data)
 
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil { fmt.Fprintln(os.Stderr, err); os.Exit(1) }
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 	port := listener.Addr().(*net.TCPAddr).Port
 	listener.Close()
 

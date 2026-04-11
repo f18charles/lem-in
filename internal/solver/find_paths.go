@@ -265,7 +265,7 @@ func FindPaths(n *nest.Nest) [][]string {
 		startEi := -1
 		for ei := range g.edges[source] {
 			e := g.edges[source][ei]
-			if !used[source][ei] && e.origCap == 1 && e.origCap == 1 && e.cap == 0 {
+			if !used[source][ei] && e.origCap == 1 && e.cap == 0 {
 				startEi = ei
 				break
 			}

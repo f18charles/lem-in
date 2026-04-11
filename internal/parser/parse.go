@@ -86,14 +86,14 @@ func ParseInput(filename string) (*nest.Nest, error) {
 			if _, exists := room_map[parts[0]]; exists {
 				return nil, fmt.Errorf("%v", errors.DuplicateRoomName)
 			}
-			if cood_map[[2]int{x,y}] {
-				return nil, fmt.Errorf("%v",errors.DuplicateCoordinates)
+			if cood_map[[2]int{x, y}] {
+				return nil, fmt.Errorf("%v", errors.DuplicateCoordinates)
 			}
-			
+
 			room := &nest.Room{Name: parts[0], X: x, Y: y}
 			n.Rooms = append(n.Rooms, room)
 			room_map[room.Name] = room
-			cood_map[[2]int{x,y}] = true
+			cood_map[[2]int{x, y}] = true
 
 			if nextIsStart {
 				if n.StartRoom != nil {
