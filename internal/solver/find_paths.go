@@ -8,10 +8,10 @@ import (
 
 // edge represents a directed edge in the flow graph
 type edge struct {
-	to       int // destination node index
-	rev      int // index of the reverse edge in the destination's edge list
-	cap      int // remaining capacity
-	origCap  int // original capacity (used to detect saturated edges)
+	to      int // destination node index
+	rev     int // index of the reverse edge in the destination's edge list
+	cap     int // remaining capacity
+	origCap int // original capacity (used to detect saturated edges)
 }
 
 // flowGraph is an adjacency-list graph used for max-flow computation
