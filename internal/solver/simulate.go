@@ -1,4 +1,3 @@
-// simulate.go
 package solver
 
 import (
@@ -7,67 +6,96 @@ import (
 	"strings"
 )
 
+// SimulateMigration runs the ant simulation and returns one string per turn,
+// each containing space-separated "L<id>-<room>" move tokens.
 func SimulateMigration(n *nest.Nest, paths [][]string) []string {
-	type Ant struct {
-		path_index int
-		step       int
+	// antState tracks which path an ant is on and how far along it has stepped
+	type antState struct {
+		pathIndex int
+		step      int
 	}
 
-	total_moves := []string{}
-	ants_per_path := make([]int, len(paths))
+	allTurnLines := []string{}
+
+	// Greedily distribute ants across paths to minimise total turns
+	antsOnPath := make([]int, len(paths))
 	for i := 0; i < n.Ants; i++ {
-		best := 0
-		best_turns := turns(ants_per_path[0]+1, len(paths[0]))
+		bestPath := 0
+		bestTurnCount := turns(antsOnPath[0]+1, len(paths[0]))
 		for j := 1; j < len(paths); j++ {
-			t := turns(ants_per_path[j]+1, len(paths[j]))
-			if t < best_turns {
-				best_turns = t
-				best = j
+			t := turns(antsOnPath[j]+1, len(paths[j]))
+			if t < bestTurnCount {
+				bestTurnCount = t
+				bestPath = j
 			}
 		}
-		ants_per_path[best]++
+		antsOnPath[bestPath]++
 	}
 
-	ants := make([]Ant, n.Ants)
-	antID := 0
-	for p, count := range ants_per_path {
-		for i := 0; i < count; i++ {
-			ants[antID] = Ant{path_index: p, step: 0}
-			antID++
+	// Assign each ant its starting path in the order paths were distributed
+	ants := make([]antState, n.Ants)
+	antIndex := 0
+	for pathIdx, antCount := range antsOnPath {
+		for i := 0; i < antCount; i++ {
+			ants[antIndex] = antState{pathIndex: pathIdx, step: 0}
+			antIndex++
 		}
 	}
 
-	done := 0
-	for done < n.Ants {
-		moves := []string{}
+	// Advance ants turn by turn until every ant has reached the end room
+	finishedAnts := 0
+	for finishedAnts < n.Ants {
+		turnMoves := []string{}
+
+		// Prevent two ants occupying the same intermediate room in one turn
 		occupiedRooms := map[string]bool{}
+		// Prevent two ants using the same tunnel in the same direction in one turn
+		usedTunnels := map[string]bool{}
 
 		for i := range ants {
-			path := paths[ants[i].path_index]
+			path := paths[ants[i].pathIndex]
+
+			// Skip ants that have already reached the end of their path
 			if ants[i].step >= len(path)-1 {
 				continue
 			}
 
-			next := path[ants[i].step+1]
+			currentRoom := path[ants[i].step]
+			nextRoom := path[ants[i].step+1]
+			tunnelKey := currentRoom + "-" + nextRoom
 
-			// Allow move if: tunnel not used AND (room is end OR room is free)
-			if next == n.EndRoom.Name || !occupiedRooms[next] {
-				occupiedRooms[next] = true
-				ants[i].step++
-				moves = append(moves, fmt.Sprintf("L%d-%s", i+1, next))
-				if next == n.EndRoom.Name {
-					done++
-				}
+			// Block if this tunnel is already being used this turn
+			if usedTunnels[tunnelKey] {
+				continue
+			}
+
+			// Block if next room is occupied (end room is exempt — multiple ants may finish there)
+			if nextRoom != n.EndRoom.Name && occupiedRooms[nextRoom] {
+				continue
+			}
+
+			// Commit the move
+			occupiedRooms[nextRoom] = true
+			usedTunnels[tunnelKey] = true
+			ants[i].step++
+			turnMoves = append(turnMoves, fmt.Sprintf("L%d-%s", i+1, nextRoom))
+
+			if nextRoom == n.EndRoom.Name {
+				finishedAnts++
 			}
 		}
 
-		if len(moves) > 0 {
-			total_moves = append(total_moves, strings.Join(moves, " "))
+		// Only record turns that had at least one move
+		if len(turnMoves) > 0 {
+			allTurnLines = append(allTurnLines, strings.Join(turnMoves, " "))
 		}
 	}
-	return total_moves
+
+	return allTurnLines
 }
 
-func turns(ants, pathLen int) int {
-	return ants + pathLen - 1
+// turns calculates how many turns it takes for `antCount` ants
+// to clear a path of length `pathLen` (standard pipeline formula).
+func turns(antCount, pathLen int) int {
+	return antCount + pathLen - 1
 }
